@@ -45,7 +45,7 @@ class SandinselTests(unittest.TestCase):
         other=(1180,-1002)
         self.assertTrue(w.command(p,"Ziel",sand.CENTER))
         self.assertTrue(w.command(q,"Ziel",other))
-        w.advance(160)
+        w.advance(16)
         self.assertIs(boat.driver,p)
         self.assertIs(boat.passenger,q)
         self.assertEqual(p.pos,q.pos)

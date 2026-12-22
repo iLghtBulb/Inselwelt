@@ -100,6 +100,23 @@ class BergbauTests(unittest.TestCase):
         self.assertIsNotNone(ebene.dig((48, 136)))
         self.assertTrue(ebene.route(ENTRY, (48, 136)))
 
+    def test_ebene_drei_braucht_licht_auf_der_wandkante(self):
+        self.mine.sink(0, ENTRY)
+        self.mine.sink(1, ENTRY)
+        ebene = self.unten
+        self.assertEqual(ebene.torches, [ENTRY])
+        for x in (16, 24, 32, 40):
+            kante = (x-4, 136)
+            self.assertTrue(ebene.lit(*kante))
+            block, stand = ebene.wall(kante)
+            self.assertTrue(ebene.lit(*stand))
+            self.assertIsNotNone(ebene.dig(block))
+        self.assertFalse(ebene.lit(44, 136))
+        self.assertIsNone(ebene.wall((44, 136)))
+        self.assertIsNone(ebene.dig((48, 136)))
+        self.assertTrue(ebene.place((32, 136)))
+        self.assertIsNotNone(ebene.dig((48, 136)))
+
     def test_fels_wirft_schatten_weg_fuehrt_um_die_ecke(self):
         self.mine.sink(0, ENTRY)
         ebene = self.mitte

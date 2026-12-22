@@ -6,7 +6,7 @@ from typing import NamedTuple
 import waldinsel
 from insel import CAVE, FORDS, water
 from klettern import CLIFF, ROCK
-from regeln import RIDE_SPEED
+from regeln import LAND_SPEED, RIDE_SPEED, SWIM_SPEED
 
 
 # Halbe Breite und Tiefe des Bodens. Die Tür liegt am Südrand, Gräber
@@ -15,11 +15,11 @@ HOUSE=(26,14)
 TENT=(19,11)
 TREE=(5,4)
 GRAVE=(4,3)
-BUILDINGS={"forge":(18,10),"tower":(12,9),"igloo":(14,8),"mill":(12,8),
+BUILDINGS={"forge":(18,10),"tower":(12,9),"igloo":(14,8),"mill":(12,8),"sewing":(12,8),
            "well":(9,6),"oven":(9,6),"chest":(7,4)}
 PLOTS={"Haus":HOUSE,"Schmiede":BUILDINGS["forge"],"Turm":BUILDINGS["tower"],
        "Iglu":BUILDINGS["igloo"],"Mühle":BUILDINGS["mill"],"Brunnen":BUILDINGS["well"],
-       "Feuer":BUILDINGS["oven"],"Kiste":BUILDINGS["chest"]}
+       "Feuer":BUILDINGS["oven"],"Kiste":BUILDINGS["chest"],"Nähmaschine":BUILDINGS["sewing"]}
 
 
 def mine_detour(world,p,dest):
@@ -79,6 +79,7 @@ def _boxes(world,forest):
             yield base(house.pos,HOUSE,house)
         for kind,spots in (("tower",world.towers),("well",world.wells),("igloo",world.igloos),
                            ("forge",[world.forge]),("mill",[world.mill]),("chest",[world.chest_pos]),
+                           ("sewing",[world.werft.maschine]),
                            ("oven",[world.fire_pos] if world.oven else [])):
             for pos in spots:
                 if pos:
@@ -95,7 +96,7 @@ def _boxes(world,forest):
 
 class Index:
     """Der Überlappungsbereich deckt einen vollen Reitschritt am Zellrand ab."""
-    margin=max(3,math.ceil(RIDE_SPEED))
+    margin=math.ceil(max(LAND_SPEED,RIDE_SPEED))
 
     def __init__(self,world,forest,key):
         self.key=key
@@ -111,7 +112,8 @@ class Index:
 def _index(world,forest):
     key=(world.revision,len(world.graves),len(world.forest_nodes)) if forest else (
         world.revision,len(world.graves),len(world.nodes),len(world.houses),len(world.towers),
-        len(world.wells),len(world.igloos),world.forge,world.mill,world.oven,world.fire_pos,world.chest_pos)
+        len(world.wells),len(world.igloos),world.forge,world.mill,world.oven,world.fire_pos,world.chest_pos,
+        world.werft.maschine)
     index=world.paths[forest]
     if index is None or index.key!=key:
         index=world.paths[forest]=Index(world,forest,key)
@@ -126,6 +128,31 @@ def land(point,forest):
     if forest:
         return waldinsel.land(*point) and not CLIFF.contains(point)
     return not water(*point) and not ROCK.contains(point)
+
+
+def uferstrecke(start,ziel,tempo,dt):
+    """Am ersten Ufer des Schritts auf Schwimmtempo wechseln, auch bei trockenem Ziel."""
+    x,y=start
+    dx,dy=ziel[0]-x,ziel[1]-y
+    strecke=math.hypot(dx,dy)
+    if not strecke:
+        return None
+    n=math.ceil(strecke/4)
+    for i in range(1,n+1):
+        hi=i/n
+        if not water(x+dx*hi,y+dy*hi):
+            continue
+        lo=(i-1)/n
+        for _ in range(10):
+            mid=(lo+hi)/2
+            if water(x+dx*mid,y+dy*mid):
+                hi=mid
+            else:
+                lo=mid
+        rest=max(0,dt-strecke*hi/tempo)
+        landpunkt=(x+dx*lo,y+dy*lo)
+        return landpunkt,min(strecke,strecke*hi+rest*SWIM_SPEED)
+    return None
 
 
 def free_area(world,center,width,height,forest=False):
@@ -153,16 +180,19 @@ def buildable(world,point,action):
     if action not in ("Kiste","Feuer"):
         roofs=[(house.pos,32) for house in world.houses]
         for spots,half in ((world.towers,30),(world.igloos,24),(world.wells,19),
-                           ([world.forge],29),([world.mill],19)):
+                           ([world.forge],29),([world.mill],19),([world.werft.maschine],19)):
             roofs.extend((pos,half) for pos in spots if pos)
         half={"Haus":32,"Turm":30,"Schmiede":29,"Iglu":24}.get(action,19)
         for (u,v),other in roofs:
             if abs(x-u)<half+other+3 and abs(y-v)<2*(half if y>v else other)+6:
                 return False
-        if any(f.closed and math.dist(f.pos,point)<half+f.length*5 for f in world.fences):
+        if any(f.enclosed and (all(abs(a-b)<half+c/2+5 for a,b,c in zip(f.pos,point,f.size))
+                              if f.sides else math.dist(f.pos,point)<half+f.length*5) for f in world.fences):
             return False
     # Auch selbst gewählte Baustellen und Stege gerade abwesender Boote freihalten.
     shores=[shore for shore,_ in (*PORTS[False],*LAKE_PORTS)]
+    if world.werft.pos:
+        shores.append(world.werft.pos)
     shores.extend(b.shore for b in world.boats if not b.forest and b.shore)
     shores.extend(b.origin[0] for b in world.boats if b.origin)
     shores.extend(q.target[1][0] for q in world.people if q.task=="Boot" and not q.forest and q.needs.alive)
@@ -174,8 +204,10 @@ def buildable(world,point,action):
         return False
     if action=="Haus" and any(math.dist(house.pos,point)<65 for house in world.houses):
         return False
-    if action not in ("Kiste","Feuer") and world.fire_pos:
-        u,v=world.fire_pos
+    for spot in (world.fire_pos,world.cookfire):
+        if not spot or action=="Kiste" and spot==world.fire_pos:
+            continue
+        u,v=spot
         if abs(x-u)<w+10 and abs(cy-v)<h+10:
             return False
     return all(land((u,v),False) for u in (x-w,x,x+w) for v in (cy-h,cy,y))
@@ -201,6 +233,16 @@ def free_position(world,point,forest=False,clearance=0,ignore=None):
     return land(point,forest) and not any(
         obj is not ignore and l-clearance<x<r+clearance and t-clearance<y<b+clearance
         for l,t,r,b,obj in nearby)
+
+
+def clear_step(world,start,end):
+    """Kurze Fluchtwege und Bisse dürfen nicht durch einen Stamm oder eine Wand gehen."""
+    index=_index(world,False)
+    x,y=start
+    boxes=(index.cells.get((math.floor(x/64),math.floor(y/64)),())
+           if math.dist(start,end)<=index.margin+1e-8 else index.boxes)
+    return (land(end,False) and _ground(start,end,False)
+            and not any(b.crosses(start,end) and not b.contains(start) for b in boxes))
 
 
 def near_free(world,point,forest=False,clearance=0,ignore=None):

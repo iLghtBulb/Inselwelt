@@ -156,7 +156,7 @@ class BestattungTests(unittest.TestCase):
         body=w.bodies[0]
         self.assertTrue(w.command(b,"Begraben",body))
         self.assertFalse(b.mind.deaths)
-        w.advance(37)
+        w.advance(6)
         self.assertEqual(b.task,"Ans Ufer")
         self.assertEqual(b.pos,body.pos)
         w.advance(75)

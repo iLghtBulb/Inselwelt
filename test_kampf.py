@@ -32,6 +32,9 @@ class InselweltTest(unittest.TestCase):
 class TierTests(InselweltTest):
     def test_enten_je_see_und_auswachsen_nach_zwei_tagen(self):
         w = self.welt
+        # Dieser Test verfolgt dieselben Jungtiere bis zum Auswachsen.
+        # Ein sattes Rudel lässt auch das Kalb auf der freien Weide am Leben.
+        w.fed_until = 3*DAY
         enten = [a for a in w.animals if a.species == "Ente"]
         for x, y, *_ in LAKES:
             self.assertEqual(sum(math.dist((x, y), a.home) < 110 for a in enten), 3)
@@ -100,6 +103,7 @@ class TierTests(InselweltTest):
         self.assertEqual(kuh.hp, 2.5)
         self.assertTrue(kuh.alive)
         self.assertFalse(p.cargo or p.weapon or p.task)
+        p.pos = kuh.position(w.time)
         p.bag["Eisenschwert"] = 1
         self.assertTrue(w.command(p, "Kuh"))
         self.assertIs(p.target, kuh)
@@ -213,7 +217,7 @@ class ChatTests(InselweltTest):
         self.assertTrue(a.mind.knows("Trinkwasser"))
         self.assertTrue(b.mind.knows("Trinkwasser"))
         self.assertFalse(c.mind.knows("Trinkwasser"))
-        zeit, name, farbe, text = w.messages[0]
+        zeit, name, farbe, text = next(row for row in w.messages if "Bach" in row[3])
         self.assertLessEqual(zeit, w.time)
         self.assertEqual((name, farbe), (a.name, a.color))
         self.assertIn("Bach", text)

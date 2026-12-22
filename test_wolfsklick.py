@@ -66,6 +66,7 @@ class WolfsklickTests(unittest.TestCase):
 
     def test_auftrag_waehlt_naechsten_wolf_und_endet_bei_tagesanbruch(self):
         self.p.pos = (self.wolf.pos[0]+50,self.wolf.pos[1])
+        self.button("Charakter")
         self.button("Aufträge")
         self.button("Befehl Wolf")
         self.assertIsNone(self.game.dialog)
@@ -80,7 +81,10 @@ class WolfsklickTests(unittest.TestCase):
     def test_zeitraffer_und_erneuter_klick_verdoppeln_keinen_treffer(self):
         g,p,wolf = self.game,self.p,self.wolf
         p.pos = (wolf.pos[0]+1,wolf.pos[1])
-        self.button(6000)
+        self.button("Zeitraffer")
+        pg=self.spiel.pg
+        for key in (pg.K_6,pg.K_0,pg.K_0,pg.K_0,pg.K_RETURN):
+            g.handle(pg.event.Event(pg.KEYDOWN,key=key))
         self.assertEqual(g.speed,6000)
         self.click(self.wolf_box().center,3)
         g.tick(1/g.speed)

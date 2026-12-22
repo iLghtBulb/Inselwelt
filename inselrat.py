@@ -4,13 +4,18 @@ from collections import deque
 from dataclasses import dataclass, field
 
 import waldinsel
-from ausruestung import left
+from festland import KAP
+from ausruestung import left, held
+from inventar16 import inventory
 from kampf import damage
 from fundstuecke import BURIAL_TASKS
 from natur import LANDING, VOYAGE
 from schiffbruch import SALVAGE
-from regeln import DAY, phase
+from regeln import DAY, LAND_SPEED, phase
 from werkstatt import RECIPES, WEAPONS
+
+
+CAMP_OPTIONS = ("Freiwillig angreifen", "Verschieben", "Lager friedlich umgehen")
 
 
 @dataclass
@@ -36,12 +41,12 @@ def fed(p):
 
 
 def fit(p):
-    return p.needs.hearts==2 or bool(p.bag["Eisenpanzer"])
+    return p.needs.hearts==2 or bool(held(p,"Eisenpanzer"))
 
 
 def armed(p):
     # Eine fast zerbrochene Waffe ist nur mit brauchbarem Ersatz ausreichend.
-    return any(p.bag[name] and (p.bag[name]>1 or left(p,name)*damage(name)>=1)
+    return any(held(p,name) and (held(p,name)>1 or left(p,name)*damage(name)>=1)
                for name in WEAPONS if not name.endswith("spitzhacke") and name!="Spitzhacke")
 
 
@@ -61,10 +66,14 @@ class IslandCouncil:
             c.stage="abwarten"
             c.next_meeting=self.time+20
             self.council_status="Das Zeltlager wurde entdeckt"
-            self.council_say(p,"Am Vulkan stehen Zelte. Die Barbaren tragen Äxte und Schwerter.")
+            if self.ki is None:
+                self.council_say(p,"Am Vulkan stehen Zelte. Die Barbaren tragen Äxte und Schwerter.")
+            else:
+                self.log(p.name+" entdeckt das bewachte Zeltlager am Vulkan.")
 
     def eligible(self,p):
-        return p.needs.alive and not p.manual and p.task not in SALVAGE and self.time-p.born>=self.adult_age
+        return (p.needs.alive and not p.manual and p.pos[0]>KAP and p not in self.werft.crew
+                and p.task not in SALVAGE and self.time-p.born>=self.adult_age)
 
     def stock_days(self,p):
         return self.chest.food / (3*self.mouths_for(p))
@@ -78,6 +87,54 @@ class IslandCouncil:
         return p.personality.vote(food_days=self.stock_days(p),healthy=fit(p),
             equipped=armed(p),volunteers=supporters,attacked=self.council.injured,
             danger=self.weather=="Gewitter")
+
+    def model_debate(self):
+        """Nur die Stimmen der Ratsmitglieder zählen. Ohne Antworten bleibt die Frage offen."""
+        c=self.council
+        adults=[p for p in self.ki.founders if self.eligible(p)]
+        if len(adults)<2:
+            self.ki.rat.abbruch("barbaren")
+            self.rest("Zeltlager · Zwei freie Ratsmitglieder nötig",1,quiet=True)
+            return
+        if c.stage!="Beratung":
+            c.stage="Beratung"
+            c.votes.clear()
+            c.announced.clear()
+            self.council_status="Inselrat · Wie gehen wir mit dem Zeltlager um?"
+        facts=(f"Am Vulkan stehen Wachen mit Äxten und Schwertern. Wetter: {self.weather}. "
+               f"Vorrat: {self.chest.food:g} Barren. Einsatzfähig: {sum(map(fit,adults))} "
+               f"von {len(adults)}, bewaffnet: {sum(map(armed,adults))}. "
+               "Für einen Angriff müssen sich zwei Freiwillige mit Waffen und Boot vorbereiten. "
+               "Verschieben: in vier Tagen neu beraten. Umgehen: dauerhaft Abstand halten.")
+        if c.injured:
+            facts+=" Es gab bereits Verletzte."
+        votes=self.ki.rat.frage(self,"barbaren","Wie sollen wir mit den Barbaren umgehen?",
+                                CAMP_OPTIONS,adults,facts)
+        if votes is None:
+            return
+        # Später Verfügbare kommen erst bei der nächsten Beratung dazu.
+        if len(votes)<2 or any(p not in adults or v not in CAMP_OPTIONS for p,v in votes.items()):
+            self.rest("Zeltlager · Abstimmung nicht mehr gültig",1)
+            return
+        c.votes=dict(votes)
+        c.attempts+=1
+        attack,delay,avoid=(sum(v==choice for v in votes.values()) for choice in CAMP_OPTIONS)
+        tally=f"{attack} Angriff, {delay} verschieben, {avoid} umgehen"
+        if 2*avoid>len(votes):
+            c.stage="Umgehen"
+            self.council_status="Zeltlager umgehen · "+tally
+            self.log(self.council_status)
+            for p in self.people:
+                if p.needs.alive and not p.manual and p.task=="Saatgut":
+                    p.go("Meidet das Zeltlager")
+            return
+        ready=[p for p,v in votes.items() if v==CAMP_OPTIONS[0] and fit(p)]
+        if 2*attack<=len(votes) or len(ready)<2:
+            reason="Zu wenige fitte Freiwillige" if 2*attack>len(votes) else "Vertagt"
+            self.rest(f"Zeltlager · {reason} · {tally}",4)
+            return
+        self.log("Angriff beschlossen · "+tally)
+        self.prepare_attack(ready,tally)
 
     def begin_debate(self):
         c=self.council
@@ -142,19 +199,25 @@ class IslandCouncil:
                 self.council_say(next(iter(votes)),tally+". Wir greifen vorerst nicht an.")
             self.rest("Kein Angriff · "+tally,4)
             return
+        self.prepare_attack(yes,tally)
+
+    def prepare_attack(self,yes,tally):
+        c=self.council
         yes.sort(key=lambda p:(self.has_boat(p),p.personality.courage+p.personality.teamwork),
                  reverse=True)
         a,b=c.crew=tuple(yes[:2])
         c.stage="Vorbereitung"
         c.deadline=self.time+10*DAY
         c.builder=max(c.crew,key=lambda p:(p.task=="Boot",p.bag["Holz"]))
-        self.council_say(a,f"{tally}. {b.name}, lass uns zusammen in einem Boot fahren.")
-        if self.team_boat():
-            self.council_say(b,f"Abgemacht, {a.name}. Ein Boot ist frei. Wir treffen uns dort.")
-        elif any(q.forest or q.aboard for q in c.crew):
-            self.council_say(b,"Nehmen wir das Boot, sobald es zurück ist.")
-        else:
-            self.council_say(c.builder,"Ich kümmere mich um ein Boot für uns beide.")
+        boat=self.team_boat()
+        if self.ki is None:
+            self.council_say(a,f"{tally}. {b.name}, lass uns zusammen in einem Boot fahren.")
+            if boat:
+                self.council_say(b,f"Abgemacht, {a.name}. Ein Boot ist frei. Wir treffen uns dort.")
+            elif any(q.forest or q.aboard for q in c.crew):
+                self.council_say(b,"Nehmen wir das Boot, sobald es zurück ist.")
+            else:
+                self.council_say(c.builder,"Ich kümmere mich um ein Boot für uns beide.")
         self.council_status=f"Vorbereitung · {a.name} und {b.name}"
         self.log(f"{a.name} und {b.name} bereiten die Überfahrt vor.")
 
@@ -171,6 +234,8 @@ class IslandCouncil:
             self.log(status)
 
     def announce_once(self,p,key,line,*,shared=False):
+        if self.ki is not None:
+            return
         seen=self.council.announced
         entry=(None if shared else p,key)
         if entry not in seen:
@@ -183,7 +248,7 @@ class IslandCouncil:
         if c.boat and (c.boat.forest or c.boat.driver or self.boarding(c.boat)):
             c.boat=None
         if not c.boat:
-            choices=(b for b in self.boats if not b.forest and not b.driver and b.shore and
+            choices=(b for b in self.boats if not b.large and not b.forest and not b.driver and b.shore and
                      not b.lake and math.dist(b.shore,LANDING)<=430 and not self.boarding(b))
             c.boat=min(choices,key=lambda b:sum(math.dist(q.pos,b.shore) for q in c.crew),default=None)
         return c.boat
@@ -200,9 +265,10 @@ class IslandCouncil:
             if phase(self.time)[0]=="Nacht":
                 return False
             recipe="Boot" if build else "Speer"
-            missing=RECIPES[recipe].missing(p.bag)
+            supplies=inventory(self,p)
+            missing=RECIPES[recipe].missing(supplies)
             if recipe=="Boot":
-                needed=RECIPES[recipe].cost["Holz"]-p.bag["Holz"]
+                needed=RECIPES[recipe].cost["Holz"]-supplies["Holz"]
                 self.announce_once(p,recipe,f"Für unser Boot fehlen mir noch {needed} Holz. Ich gehe in den Wald."
                                    if needed>0 else "Das Holz reicht. Jetzt baue ich unser Boot.")
             else:
@@ -221,7 +287,7 @@ class IslandCouncil:
                     self.leave(p)
                     self.go_land(p,"Zum Bootsbau",shore,"Treffpunkt")
                     return True
-            elif other.bag["Holz"]<RECIPES["Boot"].cost["Holz"] or other.goal is not None:
+            elif inventory(self,other)["Holz"]<RECIPES["Boot"].cost["Holz"] or other.goal is not None:
                 return False
             p.go("Wartet auf das Boot",task="Warten")
             p.wait=5
@@ -234,8 +300,19 @@ class IslandCouncil:
         if self.stock_days(p)<1:
             self.announce_once(p,"Vorrat","Die Vorräte reichen nicht. Erst versorgen wir das Dorf.",shared=True)
             return False
-        if self.time%DAY>1020:
+        # Spät am Steg zu übernachten führte am Folgetag zu einem erneuten
+        # Tagesmarsch zum Essen und wieder zurück. Am Lager ist der Start kürzer.
+        if self.time%DAY+math.dist(p.pos,boat.shore)/LAND_SPEED>1020:
             self.announce_once(p,"Morgen","Heute ist es zu spät. Treffen wir uns morgen nach dem Essen.",shared=True)
+            if self.stores:
+                store=self.nearest(p,self.stores)
+                if math.dist(p.pos,store)>5:
+                    self.leave(p)
+                    self.go_land(p,"Zum Proviant für morgen",store,"Treffpunkt")
+                else:
+                    p.go("Rastet")
+                    p.wait=DAY-self.time%DAY
+                return True
             return False
         if self.weather=="Gewitter":
             self.announce_once(p,"Gewitter","Es donnert. Wir warten am Ufer, bis das Gewitter vorbei ist.",shared=True)
@@ -271,7 +348,7 @@ class IslandCouncil:
     def retreat(self,line=None):
         c=self.council
         active=[p for p in c.crew if p.needs.alive and not p.manual]
-        if active and line:
+        if active and line and self.ki is None:
             self.council_say(active[0],line)
         for p in active:
             self.release(p)
@@ -293,16 +370,18 @@ class IslandCouncil:
                 return
             abroad=[p for p in survivors if p.forest]
             if abroad:
-                # Erst nach der letzten Bergung zusammen ablegen.
+                # Nachts ist keine Zeit mehr für den Umweg zum Friedhof.
+                # Verwundete bleiben zusammen, statt allein durchs Lager zu laufen.
+                safe=self.time%DAY<DAY-600 and all(fit(p) for p in abroad)
                 for p in abroad:
-                    if self.search_nearby(p,homeward=True) or self.burial_plan(p,homeward=True):
+                    if self.search_nearby(p,homeward=True) or safe and self.burial_plan(p,homeward=True):
                         return
                 if not c.boat or not c.boat.forest:
                     c.boat=self.boat_for(abroad[0],shared=True)
                 for p in abroad:
                     self.command(p,"Heimfahrt",auto=True)
             else:
-                if len(survivors)==2:
+                if len(survivors)==2 and self.ki is None:
                     self.council_say(survivors[0],"Wir sind wieder zu Hause. Jetzt brauchen wir eine Pause.")
                 for p in c.crew:
                     self.release(p)
@@ -312,11 +391,18 @@ class IslandCouncil:
                     self.council_status="Keine weiteren Einsätze geplant"
             return
         if self.camp_cleared() and c.stage!="Angriff":
+            if c.stage=="Beratung" and self.ki is not None:
+                self.ki.rat.abbruch("barbaren")
             if c.crew:
                 self.retreat()
             else:
                 c.stage="Frieden"
                 self.council_status="Keine weiteren Einsätze geplant"
+            return
+        if c.stage=="Umgehen":
+            return
+        if self.ki is not None and c.stage in ("abwarten","Beratung"):
+            self.model_debate()
             return
         if c.stage=="abwarten":
             self.begin_debate()
@@ -352,7 +438,8 @@ class IslandCouncil:
                 return
             if not all(fed(p) and armed(p) and not p.carrying for p in c.crew):
                 return
-            self.council_say(a,f"{b.name}, unser Boot hat zwei Plätze. Steigen wir ein!")
+            if self.ki is None:
+                self.council_say(a,f"{b.name}, unser Boot hat zwei Plätze. Steigen wir ein!")
             c.stage="Überfahrt"
             c.deadline=self.time+850
             self.council_status=f"Überfahrt · {a.name} und {b.name} sind auf See"
@@ -365,7 +452,8 @@ class IslandCouncil:
         if c.stage=="Überfahrt":
             if not all(p.forest and not p.aboard and p.task not in VOYAGE for p in c.crew):
                 return
-            self.council_say(b,f"{a.name}, bleib bei mir. Wir gehen gemeinsam zur nächsten Wache.")
+            if self.ki is None:
+                self.council_say(b,f"{a.name}, bleib bei mir. Wir gehen gemeinsam zur nächsten Wache.")
             c.stage="Angriff"
             self.council_status=f"{a.name} und {b.name} greifen gemeinsam an"
             for p in c.crew:

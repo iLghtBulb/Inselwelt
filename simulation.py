@@ -6,17 +6,29 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import hoehle
+import fernreise
+import expedition
+import versorgung
+from gehege import raise_calves
+import naeherei
+import wildnis
 import waldinsel
 import wege
 from klettern import CLIMBS, CLIFF, ROCK, Ledge, climbing_command, detour, finish_climb, wants_to_climb
 from insel import (CAVE, DRINKING, FISHING, FORDS, HILL, LAKES, decorations, drinkable,
                    offshore, terrain, water, coast)
-from regeln import DAY, DAWN, NIGHT, ESSENSLIMIT, LAND_SPEED, RIDE_SPEED, SWIM_SPEED, Needs, Stock, calendar, phase
+from regeln import DAY, DAWN, NIGHT, ESSENSLIMIT, LAND_SPEED, RIDE_SPEED, SWIM_SPEED, Needs, Stock, calendar, phase, BEWEGUNG
 from reiten import FOAL_INTERVAL, HORSE_LIMIT, ON_FOOT, dismount, mount, ride_command, ride_plan
+from reiten import pick_up_mount, riding_stop
 from werkstatt import RECIPES, STRUCTURES, WEAPONS, Fence, House, Node
 from verhalten import Mind
+import insel_ki
+import lagern_ki
+from trampelpfade import Trails
 from minenarbeit import Mining, TASKS
-from ausruestung import best, IRON
+from ausruestung import best, held, DURABILITY, IRON
+from inventar16 import (backpack, drop, equip, inventory, limit, lower_supplies, mine_cart,
+                        pay, retrieve, spare_coat, transport, collect, fetch, scavenge)
 from natur import Nature, VOYAGE, OFFSET
 from siedlung import Settlement, ACTIONS
 from kampf import Camp, damage
@@ -24,12 +36,14 @@ from charakter import Personality, personality_for
 from inselrat import IslandCouncil
 from fundstuecke import Body, Recoveries, BURIAL_TIME
 from jahreszeiten import Seasons, COAT
+from woelfe import Escape
 from vermisst import Missing
 from familien import Families, compatible, ready_parent, BIRTH_GAP
 from schiffbruch import Sea, NAMES_AT_SEA, SAIL_SPEED, SALVAGE
 from boote import Boat, Boats, BOARDING, PILOT_TASKS, LANDING_TASKS, open_water
 from tierwege import FLIGHT_SECONDS, Trail, between, flight, flight_elapsed, herd_trail, join_herd, swimming
 from gehege import AUTO_LENGTH, Gathering, breeding_pairs, close_fence, gather, has_shelter, lead_animal, turnout
+from gehege import GateTrip, expand_pasture, free_pasture, gate_arrive, gate_command, gate_tick, hunt_stock
 
 WEATHER = ("Sonnig", "Bewölkt", "Regen", "Gewitter")
 SHARK_RISK = 0.8
@@ -57,6 +71,7 @@ class Animal:
     young: bool = False
     parents: tuple = field(default=(),repr=False,compare=False)
     parenting_until: float = 0
+    milk_day: int = -1
     trail: Trail | None = field(default=None,repr=False,compare=False)
     joins_at: float = 0
     joins_from: float = 0
@@ -65,6 +80,8 @@ class Animal:
     delay: float = 0
     rider: object = field(default=None,repr=False,compare=False)
     saddled: bool = False
+    escape: Escape | None = field(default=None,repr=False,compare=False)
+    pen_trip: GateTrip | None = field(default=None,repr=False,compare=False)
 
     def __post_init__(self):
         self.young=self.born>=0
@@ -77,8 +94,12 @@ class Animal:
     def position(self, time):
         if self.rider:
             return self.rider.pos
-        if self.pen and self.pen.closed:
+        if self.pen_trip and not self.escape:
+            return self.pen_trip.pos
+        if self.pen:
             return self.pen.grazing(self.pen_slot,self.offset,time)
+        if self.escape:
+            return self.escape.pos
         if self.gathering:
             point=self.gathering.position(time,self.offset)
             if point is not None:
@@ -98,7 +119,7 @@ class Animal:
             # Das Küken folgt einem Elternteil. Kurz vor dem Auswachsen löst es sich von ihm.
             parent=next((p for p in self.parents if p.alive),None)
             if parent:
-                px,py=parent.position(time-4)
+                px,py=parent.position(time-4/BEWEGUNG)
                 bond=min(.44,max(0,2-(time-self.born)/DAY))
                 x,y=x+bond*(px-x),y+bond*(py-y)
         return x,y
@@ -116,6 +137,8 @@ class Animal:
     def facing_left(self,time):
         if self.rider:
             return self.rider.facing_left
+        if self.escape:
+            return self.escape.left
         return self.position(time)[0]<self.position(time-.5)[0]
 
     def walk_time(self,time):
@@ -141,6 +164,9 @@ class Explorer:
     needs: Needs = field(default_factory=Needs)
     mind: Mind = field(default_factory=Mind)
     bag: Counter = field(default_factory=Counter)
+    staged: Counter = field(default_factory=Counter,repr=False)
+    piles: list = field(default_factory=list,repr=False)
+    freight: Counter = field(default_factory=Counter,repr=False)
     wear: Counter = field(default_factory=Counter)
     spare_wear: dict = field(default_factory=dict)
     dropped: bool = False
@@ -171,6 +197,7 @@ class Explorer:
     depth: int = 0
     mine_steps: int = 0
     mine_goal: str = ""
+    mine_target: int = 1
     last_trip: float = 0
     summit: Ledge | None = None
     missed_nights: int = 0
@@ -183,12 +210,16 @@ class Explorer:
     wolf_strike: float = 0
     carrying: Body | None = field(default=None,repr=False)
     horse: Animal | None = field(default=None,repr=False)
+    ride_pickup: Animal | None = field(default=None,init=False,repr=False)
     personality: Personality = field(init=False)
+    werftschur: bool = field(default=False,init=False)
 
     def __post_init__(self):
         self.personality=personality_for(self.name,self.parents)
 
     def go(self, job, goal=None, task="", target=None, via=()):
+        self.ride_pickup=None
+        self.werftschur=False
         self.job,self.task,self.target = job,task,target
         self.waypoints = list(via) + [goal]
         self.goal = self.waypoints.pop(0)
@@ -208,7 +239,7 @@ class Explorer:
 
     @property
     def weapon(self):
-        return next((name for name in WEAPONS if self.bag[name]),None)
+        return next((name for name in WEAPONS if held(self,name)),None)
 
     @property
     def work_rate(self):
@@ -223,7 +254,9 @@ class Explorer:
     def status(self):
         if not self.needs.alive:
             return "Ausgeschieden"
-        if self.boat and self.boat.passenger is self:
+        if self.aboard and self.boat.voyage:
+            return f"Fernfahrt · noch {fernreise.remaining(self):.1f} km".replace(".",",")
+        if self.boat and self.boat.driver is not self:
             return "Fährt mit "+self.boat.driver.name
         if self.task=="Wartet an Bord":
             return self.job
@@ -254,6 +287,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
     adult_age=ADULT
 
     def __init__(self, seed=None):
+        self.ki = None
         self.random = random.Random(seed)
         self.time = float(DAWN)
         self.weather = WEATHER[0]
@@ -262,12 +296,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         self.thunder_count = 0
         self.shark_attack = None
         self.chest = Stock()
+        self.ground,self.unowned = [],[]
         self.chest_pos = self.fire_pos = None
         self.fire = False
         self.houses,self.fences = [],[]
         self.people = [Explorer(name,*COLORS[i],pos,i) for i,(name,pos) in enumerate(
             [("Mira",(-218,75)),("Finn",(98,-186)),("Lio",(32,223))])]
         self.animals = []
+        self.fjord_animals = []
         for kind,count in (("Kuh",7),("Schaf",4)):
             for i in range(count):
                 trail=herd_trail(kind,i)
@@ -284,6 +320,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         self.nodes = []
         self.decor = []
         self.paths = [None,None]
+        self.trails = Trails()
         self.revision = 0
         for x,y,name,f in decorations():
             if name.startswith("tree") or name=="rock":
@@ -297,8 +334,10 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             if n.kind=="Stein" and (n.pos in [(-260,151),(160,-207),(7,276),(8,73)] or n.factor<.60):
                 n.loose=True
                 n.factor=.53
+        self.werft=expedition.Werft()
         self.init_nature()
         self.init_settlement()
+        wildnis.init(self)
         self.init_camp()
         self.init_recoveries()
         self.init_council()
@@ -372,7 +411,12 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
     def decide(self,p):
         if p.manual or not p.needs.alive:
             return
+        if wildnis.visitor(p):
+            wildnis.decide(self,p)
+            return
         if p.aboard:
+            if p.boat.large and p in self.werft.crew:
+                return
             if p.boat.driver is p and p.goal is None and not p.work and not p.boat.pending:
                 self.return_boat(p)
             return
@@ -384,6 +428,13 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         if p.summit:
             self.command(p,"Hinunterklettern",auto=True)
             return
+        scavenge(self,p)
+        if held(p,"Futter") and p.needs.eaten<p.needs.required:
+            self.command(p,"Essen",auto=True)
+            return
+        if (not held(p,"Rucksack") and (p.staged or self.unowned or p.bag["Sattel"] or p.horse)
+                and inventory(self,p)["Leder"]>=3):
+            backpack(self,p)
         if self.council.stage=="Angriff" and p in self.council.crew:
             self.council_action(p)
             return
@@ -406,6 +457,8 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         if self.salvage_available and self.salvage_plan(p):
             return
         alive = [q for q in self.people if q.needs.alive]
+        if self.houses and self.home_for(p) is None:
+            self.assign_homes()
         mouths=self.mouths_for(p)
         s = SimpleNamespace(
             boat=self.boat_for(p,mode="Waldinsel") is not None,
@@ -414,21 +467,43 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             carrying=bool(p.cargo), storage=bool(self.stores), flame=self.fire_pos is not None,
             fire=self.fire, food=bool(self.chest.food),
             low=self.chest.food<(7*mouths+6 if self.houses else 4*mouths),
-            bag=p.bag.copy(), cattle=self.count("Kuh"), sheep=self.count("Schaf"),
+            bag=inventory(self,p), cattle=hunt_stock(self,"Kuh"), sheep=hunt_stock(self,"Schaf"),
             ducks=self.count("Ente"), role=p.role, weapon=p.weapon, child=self.time-p.born<ADULT,
             procuring=any((q.cargo and (not q.manual or q.task=="Lager")) or q.task in ("Jagd","Angeln") for q in alive if q!=p),
-            night=phase(self.time)[0]=="Nacht", housing=bool(self.homes),
+            night=phase(self.time)[0]=="Nacht", housing=self.home_for(p) is not None,
             rain=self.weather in ("Regen","Gewitter","Schnee"), paddock=has_shelter(self),
-            my_house=any(h.owner==p.name for h in self.houses), space=len(self.houses)<6)
+            my_house=not self.plan_housing(p), space=True)
         if s.hungry and s.flame and not s.food and not s.thirsty:
             self.ask_food(p,alive)
             s.procuring=s.procuring or any(q.task=="Jagd" for q in alive if q!=p)
+        if self.ki and self.ki.act(self,p,s):
+            return
         action = p.mind.choose(s)
+        if versorgung.supply(self,p,s,alive):
+            return
+        if self.help_build(p,s):
+            return
         if action=="Probieren":
             action = self.experiment(p,s)
         action=self.initiative(p,action,s)
-        if action=="Stein" and not best(p,"Spitzhacke") and p.bag["Stein"]>=2 and s.flame:
-            action="Spitzhacke" if p.bag["Holz"] else "Holz"
+        if (self.hausvorrat and not s.my_house and not s.child and not s.night
+                and not s.hungry and not s.thirsty and not s.carrying and s.flame
+                and action in ("Holz","Stein","Schilf","Haus","Erkunden","Ausruhen")):
+            action=next(iter(self.housing_cost()-s.bag),"Haus")
+        if expand_pasture(self,p,s,action):
+            return
+        if versorgung.cultivate(self,p,s,action):
+            return
+        if self.werft.aktiv and expedition.plan(self,p,s,action):
+            return
+        action=self.stone_plan(p,s,action)
+        if action=="Stein" and not best(p,"Spitzhacke") and s.flame:
+            if retrieve(self,p,"Eisenspitzhacke") or retrieve(self,p,"Spitzhacke"):
+                return
+            if s.bag["Stein"]>=2:
+                action="Spitzhacke" if s.bag["Holz"] else "Holz"
+        if action in DURABILITY and retrieve(self,p,action):
+            return
         if not self.command(p,action,auto=True):
             p.go("Überlegt")
             p.wait = 10
@@ -436,7 +511,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
     def initiative(self,p,action,s):
         """Für den nächsten Versuch benötigtes Werkzeug bauen oder Material besorgen."""
         def prepare(recipe):
-            missing=RECIPES[recipe].missing(p.bag)
+            missing=RECIPES[recipe].missing(s.bag)
             if not missing:
                 return recipe
             key=next(iter(missing))
@@ -444,11 +519,13 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
 
         if s.thirsty or s.child or s.carrying or p.cave:
             return action
+        if held(p,"Sattel") and not s.hungry and not s.night and ride_plan(self,p)=="Aufsteigen":
+            return "Aufsteigen"
         if s.night and p.missed_nights and not s.hungry:
             return "Wohnen" if s.housing else "Schlafen"
         if not s.hungry and s.food and not s.night and not s.low and s.flame:
             if p.role==1 and not self.forge and not any(q.task=="Schmiede" for q in self.people):
-                if p.bag["Eisen"]:
+                if s.bag["Eisen"]:
                     plan=prepare("Schmiede")
                     if plan=="Kohle holen" and not best(p,"Spitzhacke"):
                         return prepare("Spitzhacke")
@@ -460,9 +537,9 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 return clothes
         # Die Feuerstelle benötigt kein Holz. Mit fertiger Picke direkt zur Kohle.
         if s.storage and not s.flame and best(p,"Spitzhacke"):
-            if not p.bag["Kohle"]:
+            if not s.bag["Kohle"]:
                 return "Kohle holen"
-            return "Stein" if p.bag["Stein"]<3 else "Feuer"
+            return "Stein" if s.bag["Stein"]<3 else "Feuer"
         if s.hungry and p.snacked_day!=int(self.time//DAY) and not s.night and (
                 not s.food or self.time>=DAY and not p.mind.knows("Beeren")):
             p.snacked_day=int(self.time//DAY)
@@ -476,9 +553,9 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 n.kind=="Holz" and not n.depleted for n in self.nodes):
             return "Waldinsel"
         if not s.hungry and not s.night and s.food and s.flame and not s.low:
-            if p.bag["Weizensamen"] or p.bag["Weizen"] or p.bag["Mehl"] or any(
+            if any(s.bag[k] for k in ("Weizensamen","Weizen","Mehl","Maissamen","Mais")) or any(
                     f.ripe<=self.time for f in self.fields) or any(not h.roof for h in self.houses):
-                plan=self.settlement_plan(p)
+                plan=self.settlement_plan(p, farming=True)
                 if plan:
                     return plan
         if not s.hungry and not s.night and s.food and action in ("Erkunden","Schutz","Ausruhen"):
@@ -491,9 +568,9 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             plan=self.settlement_plan(p)
             if plan:
                 return plan
-            if p.bag["Samen"] and p.planted_year!=self.date[0] and self.can_plant(p):
+            if s.bag["Samen"] and p.planted_year!=self.date[0] and self.can_plant(p):
                 return "Pflanzen"
-            if p.bag["Eisen"]:
+            if s.bag["Eisen"]:
                 if not self.forge and not any(q.task=="Schmiede" for q in self.people):
                     action=prepare("Schmiede")
                     if action=="Kohle holen" and not best(p,"Spitzhacke"):
@@ -501,7 +578,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                     return action
                 if self.forge:
                     for tool in ("Eisenspitzhacke","Eisenpanzer","Eisenschwert","Eisenaxt","Eisenspeer","Eisenhacke"):
-                        if not p.bag[tool] and not RECIPES[tool].missing(p.bag):
+                        if not p.bag[tool] and not RECIPES[tool].missing(s.bag):
                             return tool
             if p.role==1 and self.time-p.last_trip>3*DAY and not best(p,"Spitzhacke"):
                 return prepare("Spitzhacke")
@@ -520,7 +597,8 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                                       or q.cave and q.mine_goal=="Kohle") for q in self.people):
             goal = "Feuer"
         elif not s.weapon:
-            goal = ("Axt","Hacke","Speer")[p.role]
+            # Wer häufig Werkzeuge wechselt, hält den Schwertplatz zur Jagd frei.
+            goal = "Steinschwert" if s.flame else ("Axt","Hacke","Speer")[p.role]
         elif not s.flame:
             if not s.procuring and not s.carrying and s.cattle:
                 return "Kuh"
@@ -540,7 +618,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         cost=Counter(RECIPES[goal].cost)
         if goal=="Zaun":
             cost["Holz"]*=AUTO_LENGTH
-        missing=cost-p.bag
+        missing=cost-s.bag
         if missing:
             material=next(iter(missing))
             if not p.mind.knows("Mehr "+material):
@@ -561,9 +639,12 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
 
         def bank(a):
             choices=sorted(DRINKING,key=lambda t:math.dist(t,a))
-            return next((t for t in choices if dry(a,t)),None)
+            return next((t for t in choices if wege.free_position(self,t) and dry(a,t)),None)
 
-        closest=min(DRINKING,key=lambda t:math.dist(t,start))
+        # Neue Häuser, Bäume und Gräber können frühere Trinkstellen versperren.
+        # Ein Ausweichpunkt vor der Wand ist oft zu weit vom Wasser entfernt.
+        closest=next((t for t in sorted(DRINKING,key=lambda t:math.dist(t,start))
+                      if wege.free_position(self,t)),DRINKING[0])
         if water(*start):
             return [closest]
         direct=bank(start)
@@ -614,6 +695,8 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                    for i in range(1,20)):
                 via=[((a[0]+b[0])*.34,(a[1]+b[1])*.34)]
         p.go(job,goal,task,target,via)
+        if self.ki:
+            self.ki.begin(self,p,task,target)
 
     def leave(self,p):
         if p.inside:
@@ -628,18 +711,25 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             return min(self.homes,key=lambda h:(len(h.inside)>=2, math.dist(p.pos,h.pos)))
 
     def location(self,p,action):
+        if action=="Feuer" and self.oven:
+            return self._bauplatz(p,"Feuer",self.fire_pos)
         if action=="Feuer" and self.chest_pos:
             x,y = self.chest_pos
             for dx,dy in [(50,-15),(-50,-15),(0,50),(0,-50)]:
                 if not water(x+dx,y+dy):
                     return (x+dx,y+dy)
+        if action=="Haus" and self.ki:
+            return self.beschlossen(p)
         if action=="Haus" and not p.manual:
             x,y = self.stores[0] if self.stores else p.pos
-            for r in (148,240,340):
-                for i in range(10):
-                    pt = (x+r*math.cos(2.51+i*.628),y+r*math.sin(2.51+i*.628))
-                    if terrain(*pt) in ("Grasland","Wiese") and all(math.dist(pt,h.pos)>110 for h in self.houses):
+            for r in (148,240,340,*range(450,1650,110)):
+                count=max(10,int(math.tau*r/116))
+                for i in range(count):
+                    angle=2.51+i*math.tau/count
+                    pt=(x+r*math.cos(angle),y+r*math.sin(angle))
+                    if self.baugrund(pt):
                         return pt
+            return None
         return p.pos
 
     def command(self,p,action,point=None,auto=False):
@@ -651,7 +741,15 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 self.log(reason)
             return False
 
-        if p.boat and p.boat.passenger is p:
+        if action=="Überfahrt":
+            return fernreise.start(self,p)
+        if p.task=="Zum Ostkap":
+            return fail("Die Reisenden sind schon auf dem Weg zum Boot.")
+        if p.boat and p.boat.voyage:
+            return fail("Erst die Fernfahrt beenden.")
+        if p.boat and p.boat.large and action not in ("Aussteigen","Auto"):
+            return fail("Das große Schiff fährt zwischen der Werft und Fjordland.")
+        if p.boat and p.boat.driver is not p:
             if action=="Auto":
                 p.manual=False
                 return True
@@ -662,7 +760,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             if action=="Auto":
                 p.manual=False
                 return True
-            return fail("Warte, bis beide an Bord sind.")
+            return fail("Warte, bis alle an Bord sind.")
         if p.carrying:
             if action=="Auto" and p.task in ("Begraben","Friedhof"):
                 p.manual=False
@@ -679,6 +777,27 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 p.manual=False
                 return True
             return fail("Erst die Überfahrt beenden.")
+        if action=="Rucksack":
+            return backpack(self,p)
+        if action=="Essen" and held(p,"Futter"):
+            if not p.needs.eat(1):
+                return fail("Tageslimit erreicht.")
+            p.bag["Futter"]-=1
+            self.learn(p,"Nahrung")
+            self.log(p.name+" isst einen mitgebrachten Barren.")
+            return True
+        if action=="Gegenstand ablegen":
+            return drop(self,p,point)
+        if action=="Aufheben":
+            return fetch(self,p,point,auto,fail)
+        local=wildnis.command(self,p,action,point,auto,fail)
+        if local is not None:
+            return local
+        needed={"Angeln":"Angel","Wolle":"Schere","Aufsteigen":"Sattel","Begraben":"Schaufel","Pflanzen":"Hacke",
+                "Stein":"Spitzhacke","Kohle holen":"Spitzhacke","Stein holen":"Spitzhacke","Eisen holen":"Spitzhacke",
+                "Wand":"Spitzhacke","Schacht":"Spitzhacke","Fund":"Spitzhacke"}.get(action)
+        if needed:
+            equip(self,p,needed)
         request=self.sand_route(p,action,point,auto,fail)
         if request is not None:
             return request
@@ -714,8 +833,17 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             return climbing_command(self,p,action,point,auto,fail)
         if action=="Wrack":
             return self.salvage_command(p,auto,fail)
+        if action in naeherei.TASKS:
+            return naeherei.command(self,p,action,auto,fail)
+        if action in ("Werft beliefern","Großschiff","Segelgarn"):
+            return expedition.command(self,p,action,auto,fail)
         if action=="Wolf":
             return self.wolf_command(p,point,auto,fail)
+        if action in ("Gatter","Lockfutter"):
+            return gate_command(self,p,action,point,auto,fail)
+        if action=="Zaun" and point is not None:
+            if p.cave or p.forest or not isinstance(point,Fence) or not free_pasture(self,point):
+                return fail("Wähle eine freie Fläche auf der Hauptinsel.")
         if action=="Ziel" and point and not p.cave and (CLIFF if p.forest else ROCK).contains(point):
             return fail("Dort geht es nur mit Hochklettern weiter.")
         if action=="Erkunden" and auto and not p.cave and wants_to_climb(self,p):
@@ -754,7 +882,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 self.log(p.name+" braucht eine Waffe für die Jagd.")
             self.learn(p,"Waffe nötig")
             return False
-        if action=="Angeln" and not p.bag["Angel"]:
+        if action=="Angeln" and not held(p,"Angel"):
             self.learn(p,"Angel nötig")
             return fail("Zum Angeln fehlt die Angel.")
         if action=="Ziel" and point is None:
@@ -790,10 +918,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                     nodes=loose
                     if not nodes:
                         if auto and self.stores:
+                            if self.recover_stone(p):
+                                return True
                             # Andere Bewohner können beim Bau der ersten Picke aushelfen.
                             for q in self.people:
                                 if (q is not p and q.needs.alive and not q.manual and not q.cave
-                                        and not q.forest and q.bag["Stein"]>=4 and best(q,"Spitzhacke")):
+                                        and not q.forest and not q.aboard and not wildnis.visitor(q)
+                                        and q.bag["Stein"]>=4 and inventory(self,q)["Stein"]>=4
+                                        and not any(r.task=="Tauschen" and r.target is q for r in self.people)):
                                     self.say(p,"Für meine erste Picke fehlen mir Steine.")
                                     self.say(q,"Komm zu mir, ich habe zwei übrig.")
                                     self.leave(p)
@@ -808,8 +940,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 return fail("Kein freier Rohstoff mehr an Land.")
             node=min(nodes,key=lambda n:math.dist(n.pos,p.pos))
             self.go_land(p,"Sammelt "+action,node.pos,action,node)
+        elif action=="Melken":
+            cows=versorgung.dairy(self,p)
+            if p.cargo or not self.stores or not cows:
+                return fail("Zum Melken brauchst du freie Hände, ein Lager und eine erwachsene Kuh im Gehege.")
+            a=min(cows,key=lambda a:math.dist(a.pen.gate,p.pos))
+            self.go_land(p,"Melkt eine Kuh",a.pen.gate,"Melken",a)
         elif action in ("Kuh","Pferd","Schaf","Ente","Wolle"):
-            if action=="Wolle" and not p.bag["Schere"]:
+            if action=="Wolle" and not held(p,"Schere"):
                 return fail("Zum Scheren fehlt die Schere aus der Schmiede.")
             if p.cargo:
                 return fail("Erst Beute ins Lager bringen.")
@@ -827,7 +965,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                                 sum(math.dist(a.home,b.home)<150 for b in free)>2]
                 elif len(free)<=2:
                     candidates=[a for a in candidates if a.young]
-                elif species=="Schaf":
+                elif species in ("Schaf","Kuh"):
                     # Jedes geschlossene Gehege braucht sein eigenes Zuchtpaar.
                     candidates=[a for a in candidates if a.young or not a.pen or not a.pen.closed
                                 or sum(b.pen is a.pen for b in free)>2]
@@ -848,28 +986,34 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 if not water(*pt):
                     spots.append(pt)
             self.go_land(p,"Am Meer angeln",self.nearest(p,spots),action)
-        elif action=="Kleider abgeben" and self.stores and p.bag[COAT]>1:
+        elif action=="Kleider abgeben" and self.stores and spare_coat(self,p):
             self.go_land(p,"Bringt Winterkleidung",self.nearest(p,self.stores),action)
         elif action in ("Lager","Zum Vorrat"):
             if not self.stores:
                 return fail("Erst Kiste oder Haus bauen.")
-            cooked=bool(p.cargo) and (not p.raw or p.cargo=="Fisch")
-            if cooked and not self.fire_pos:
+            cooked=bool(p.cargo) and p.cargo!="Milch" and (not p.raw or p.cargo=="Fisch")
+            food_only=action=="Lager" and held(p,"Futter") and (not p.cargo or cooked and not self.fire_pos)
+            if cooked and not self.fire_pos and not food_only:
                 return fail("Es fehlt eine Feuerstelle.")
-            dest=self.fire_pos if cooked else self.nearest(p,self.stores)
-            self.go_land(p,"Zum Lager",dest,action)
-        elif action in ("Höhle","Kohle holen","Stein holen"):
+            dest=self.fire_pos if cooked and not food_only else self.nearest(p,self.stores)
+            self.go_land(p,"Zum Lager",dest,action,"Futter" if food_only else None)
+        elif action in ("Höhle","Kohle holen","Stein holen","Eisen holen"):
             self.go_land(p,"Zur Mine",CAVE,action)
         elif action=="Erkunden" and auto and p.needs.water and p.role==1 and self.time-p.last_trip>3*DAY:
-            if not (p.bag["Holz"] or p.bag["Fackel"]) and self.command(p,"Holz",auto=True):
+            stock=inventory(self,p)
+            if not (stock["Holz"] or stock["Fackel"]) and self.command(p,"Holz",auto=True):
                 return True
             self.go_land(p,"Zur Mine",CAVE,"Expedition")
         elif action=="Feuer an":
             self.go_land(p,"Zum Feuer",self.fire_pos,action)
         elif action in ("Wohnen","Tür"):
-            h=self.nearest_house(p)
-            if auto and action=="Wohnen" and p in self.meetings:
-                h=self.meetings[p]
+            self.assign_homes()
+            if action=="Tür":
+                h=self.nearest_house(p)
+            else:
+                h=self.meetings.get(p) or self.home_for(p)
+                if h is None and self.homes:
+                    return fail("Alle Wohnplätze sind belegt. Ein weiteres Haus bauen.")
             if not h:
                 return fail("Noch kein Haus fertig.")
             self.go_land(p,"Zum Haus",h.pos,action,h)
@@ -879,18 +1023,21 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 return fail("Die Schmiede steht schon.")
             if action in IRON and not self.forge:
                 return fail("Zuerst eine Schmiede bauen.")
-            length = AUTO_LENGTH if auto else p.fence_m
-            cost=Counter(recipe.cost)
+            plan=point if action=="Zaun" else None
+            length = plan.length if plan else AUTO_LENGTH if auto else p.fence_m
+            cost=self.housing_cost() if action=="Haus" and auto else Counter(recipe.cost)
             if action=="Zaun":
                 cost["Holz"]=2*length
-            missing=cost-p.bag
+            missing=cost-inventory(self,p,plan.pos if plan else None)
             if missing:
                 return fail("Fehlt · "+", ".join(f"{n} {k}" for k,n in missing.items()))
-            if action=="Feuer" and self.fire_pos or action=="Kiste" and self.chest_pos:
+            if action=="Feuer" and self.fire_pos and (not self.oven or self.cookfire) or action=="Kiste" and self.chest_pos:
                 return fail("Schon vorhanden.")
             if action in STRUCTURES and water(*p.pos):
                 return fail("Zum Bauen an Land gehen.")
             pos=self.location(p,action) if auto or action=="Feuer" else p.pos
+            if pos is None:
+                return fail("Kein freier Bauplatz.")
             if action in IRON:
                 pos=self.forge
             elif action=="Schmiede" and auto and self.stores:
@@ -901,13 +1048,16 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                         pos=candidate
                         break
             if action in wege.PLOTS:
-                pos=wege.building_site(self,pos,action,auto)
+                pos=wege.building_site(self,pos,action,auto and not (self.ki and action=="Haus"))
                 if pos is None:
                     return fail("Hier fehlt freier Baugrund. Halte Wege und Stege frei.")
             pen=None
-            if action=="Zaun" and length>=4 and length%4==0:
+            if plan:
+                pen=plan
+                pos=plan.pos
+            elif action=="Zaun" and length>=4 and length%4==0:
                 pen=lead_animal(self,p,auto)
-                if auto and (not pen or has_shelter(self)):
+                if auto and not pen:
                     return False
                 if pen:
                     pos=pen.position(self.time)
@@ -936,9 +1086,18 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
 
     def craft(self,p,task,target):
         cost,pen,length=target
-        if cost-p.bag:
+        if task=="Haus" and not p.manual:
+            if self.ki and (self.bauplatz!=p.pos or not self.baugrund(p.pos)):
+                self.bauplatz=None
+                self.log("Hausbau gestoppt · Der beschlossene Standort ist nicht mehr frei.")
+                return
+            cost=self.housing_cost()
+        if task=="Zaun" and pen.sides and not free_pasture(self,pen):
+            self.log("Der Bauplatz für den Zaun ist inzwischen belegt.")
             return
-        if task=="Kiste" and self.chest_pos or task=="Feuer" and self.fire_pos:
+        if cost-inventory(self,p):
+            return
+        if task=="Kiste" and self.chest_pos or task=="Feuer" and self.fire_pos and (not self.oven or self.cookfire):
             return
         if task in wege.PLOTS and not wege.buildable(self,p.pos,task):
             self.log("Der Bauplatz ist inzwischen belegt.")
@@ -954,27 +1113,42 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 self.log("Der Bauplatz am Wasser ist blockiert.")
                 return
             self.boats.append(Boat(anchor,p.forest,shore,p.name))
-        p.bag.subtract(cost)
+        pay(self,p,cost)
         if task=="Kiste":
             self.chest_pos=p.pos
         elif task=="Schmiede":
             self.forge=p.pos
         elif task=="Feuer":
-            self.fire_pos=p.pos
+            if self.oven:
+                self.cookfire=p.pos
+            else:
+                self.fire_pos=p.pos
             self.fire=True
         elif task=="Haus":
+            if not p.manual:
+                self.hausvorrat.clear()
+                self.bauplatz=None
             self.houses.append(House(p.pos,p.name,self.time+5*DAY))
             self.log(p.name+" beginnt ein Haus · 5 Tage")
         elif task=="Zaun":
             close_fence(self,pen)
         elif task!="Boot":
-            p.bag[task]+=1
+            if not held(p,task):
+                p.wear.pop(task,None)
+            p.bag[task]+=RECIPES[task].output
+            limit(self,p,task)
         if task!="Haus":
             self.log(f"{p.name} · {task} fertig")
         if not p.mind.knows(task):
             self.learn(p,task)
 
     def deliver(self,p):
+        if p.cargo=="Milch":
+            self.chest.food+=versorgung.MILK
+            self.farm_yield["Milch"]+=versorgung.MILK
+            p.cargo=""
+            self.log(f"{p.name} lagert Milch ein · +{versorgung.MILK} Barren")
+            return
         cooked=not p.raw or p.cargo=="Fisch"
         if cooked and not self.fire:
             if p.manual:
@@ -987,17 +1161,45 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             p.cargo=""
             self.learn(p,"Braten" if cooked else "Rohkost")
             if not p.needs.alive:
-                self.death(p,"Rohes Fleisch")
+                self.death(p,"Rohes Fleisch","Isst die Jagdbeute roh")
         else:
             self.log("Satt. Braten oder morgen essen.")
             p.wait=DAY-self.time%DAY
 
     def arrive(self,p,worked=False):
         if p.waypoints:
+            if p.ride_pickup:
+                pick_up_mount(self,p)
             p.goal=p.waypoints.pop(0)
             return
+        depth=p.depth
+        task=p.task
+        track=self.ki and task in insel_ki.JOBS and p in self.ki.memory
+        if track:
+            target=p.target
+            before=insel_ki.value(self,p,task)
+        self.finish_arrival(p,worked)
+        if track:
+            self.ki.finish(self,p,task,target,before)
+        if task in ("Hinauf","Rückweg","Verlassen") and (p.depth<depth or not p.cave):
+            mine_cart(self,p,depth)
+        if task in ("Schacht","Hinab") and p.depth>depth:
+            lower_supplies(p,depth)
+        if not p.work and not p.aboard and p.needs.alive:
+            if task in ("Aussteigen","An Land"):
+                p.freight.clear()
+            limit(self,p,"Weizensamen" if task=="Saatgut" else None)
+            if task=="Wohnen" and p.inside and p.inside.resident==p.name:
+                lagern_ki.vorrat(self,p,True)
+            elif task in ("Essen","Lager","Zum Vorrat") and self.chest_pos:
+                lagern_ki.vorrat(self,p,False)
+
+    def finish_arrival(self,p,worked=False):
         task,t=p.task,p.target
         p.goal=None
+        if task=="Fernfahrt":
+            fernreise.arrive(self,p)
+            return
         if p.horse and task in ON_FOOT:
             dismount(self,p)
         if task in SALVAGE:
@@ -1006,7 +1208,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         if not worked:
             tool=best(p,{"Holz":"Axt","Stein":"Spitzhacke","Pflanzen":"Hacke"}.get(task,""))
             duration={"Holz":5 if tool else 16,"Saatgut":8,"Angreifen":2,"Durchsuchen":4,
-                      "Pflanzen":6 if tool else 15, "Wolle":10,"Angeln":15,"Beeren":4,
+                      "Pflanzen":6 if tool else 15, "Wolle":10,"Angeln":15,"Beeren":4,"Melken":20,
                       "Jagd":2 if p.weapon in IRON else 5}.get(task,0)
             if tool in IRON:
                 duration=2
@@ -1024,6 +1226,12 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 duration=6 if t.loose else (240 if tool in IRON else 360)
             if task in ACTIONS:
                 duration=self.settlement_duration(p,task,t)
+            if task=="Baustoffe":
+                duration=10+transport(self,p,self.contribution(p))
+            if task in naeherei.TASKS:
+                duration=naeherei.duration(task)
+            if task in expedition.DAUER:
+                duration=expedition.DAUER[task]
             if task in CLIMBS:
                 duration=CLIMBS[task]
             if task in ("Fund","Wand","Schacht"):
@@ -1034,7 +1242,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 duration=self.mining_duration(p,task,t)
             if task in RECIPES and task!="Haus":
                 duration=RECIPES[task].seconds*(t[2] if task=="Zaun" else 1)
+                duration+=transport(self,p,t[0])
             if task=="Zaun":
+                if isinstance(t[1],Fence):
+                    missing=t[0]-inventory(self,p)
+                    if missing:
+                        self.log(f"Am Bauplatz fehlen {missing['Holz']} Holz für den Zaun.")
+                        p.go("Wartet auf Holz")
+                        return
                 pen=gather(self,p,t[1],t[2],duration/p.pace)
                 if pen is None:
                     p.go("Kein Platz für das Gehege")
@@ -1045,9 +1260,21 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             if duration:
                 p.work=duration
                 return
+        schur=p.werftschur
         p.go("Wartet")
-        if task=="Aufsteigen":
+        if task in naeherei.TASKS:
+            naeherei.done(self,p,task)
+        elif task in expedition.DAUER:
+            expedition.done(self,p,task)
+        elif task in ("Gatter","Lockfutter"):
+            gate_arrive(self,p,task,t)
+        elif task=="Aufsteigen":
             mount(self,p,t)
+        elif task=="Aufheben":
+            collect(self,p,t)
+        elif task=="Werkzeug holen":
+            if t in p.piles:
+                equip(self,p,t.name)
         elif task in CLIMBS:
             finish_climb(self,p,task,t)
         elif task=="Gipfel":
@@ -1083,9 +1310,10 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 self.revision+=1
                 self.learn(p,"Beeren")
                 self.log(p.name+" isst Beeren · ¼ Barren")
+        elif task=="Baustoffe":
+            self.donate_material(p)
         elif task=="Tauschen":
-            if t.needs.alive and not t.manual and t.bag["Stein"]>=2:
-                t.bag["Stein"]-=2
+            if t.needs.alive and not t.manual and inventory(self,t)["Stein"]>=4 and pay(self,t,{"Stein":2}):
                 self.collect(p,"Stein",2)
         elif task=="Stein" and not t.depleted:
             if t.loose:
@@ -1098,12 +1326,21 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             self.collect(p,task,self.random.randint(4,7))
             self.wear_out(p,best(p,"Axt"))
             p.bag["Samen"]+=1
-        elif task=="Wolle" and p.bag["Schere"] and t.alive and t.wool_at<=self.time:
+        elif task=="Wolle" and held(p,"Schere") and t.alive and t.wool_at<=self.time:
             self.wear_out(p,"Schere")
-            p.bag["Wolle"]+=1
+            if schur and self.werft.bedarf:
+                self.werft.wolle+=1
+                self.werft.schuren+=1
+            else:
+                p.bag["Wolle"]+=1
             t.wool_at=self.time+2*DAY
             self.learn(p,"Wolle")
             self.log(p.name+" schert ein Schaf.")
+        elif task=="Melken":
+            if not p.cargo and t in versorgung.dairy(self,p) and math.dist(t.pen.gate,p.pos)<=2:
+                t.milk_day=int(self.time//DAY)
+                p.cargo="Milch"
+                self.command(p,"Lager",auto=not p.manual)
         elif task in ("Jagd","Angeln"):
             if t:
                 if not t.alive or not p.weapon:
@@ -1126,7 +1363,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                     self.learn(p,"Jagd")
                     self.log(p.name+" erlegt ein Pferd · +1 Leder")
                     return
-            elif not p.bag["Angel"]:
+            elif not held(p,"Angel"):
                 return
             else:
                 self.wear_out(p,"Angel")
@@ -1136,10 +1373,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             self.log(p.name+" fängt "+catch[p.cargo])
             if self.stores and (self.fire_pos or p.raw):
                 self.command(p,"Lager",auto=not p.manual)
-        elif task=="Lager" and p.cargo:
-            self.deliver(p)
-        elif task=="Kleider abgeben" and p.bag[COAT]>1:
-            p.bag[COAT]-=1
+        elif task=="Lager":
+            if self.stores and (n:=held(p,"Futter")):
+                p.bag["Futter"]-=n
+                self.chest.food+=n
+                self.log(f"{p.name} legt {n} Barren ins Lager.")
+            if p.cargo and t!="Futter":
+                self.deliver(p)
+        elif task=="Kleider abgeben" and spare_coat(self,p,deposit=True):
             self.coats+=1
             self.log(p.name+" legt Winterkleidung ins Lager.")
         elif task=="Zum Vorrat":
@@ -1152,9 +1393,10 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             p.job="Hält Ausschau"
             p.wait=20
         elif task=="Essen":
-            if self.chest.feed(p.needs,1):
+            amount=1 if p.manual else max(0,p.needs.required-p.needs.eaten)
+            if self.chest.feed(p.needs,amount):
                 self.learn(p,"Nahrung")
-                self.log(p.name+" isst einen Barren.")
+                self.log(p.name+(" isst einen Barren." if p.manual else " isst am Lager."))
         elif task=="Feuer an":
             self.fire=not self.fire if p.manual else True
             self.log("Das Feuer brennt." if self.fire else "Das Feuer ist aus.")
@@ -1166,11 +1408,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 self.log(p.name+" trinkt am Ufer.")
             elif terrain(*p.pos)=="Meer":
                 self.log("Salzwasser ist nicht trinkbar.")
-        elif task in ("Höhle","Schutz","Kohle holen","Stein holen","Expedition"):
+        elif task in ("Höhle","Schutz","Kohle holen","Stein holen","Eisen holen","Expedition"):
             p.cave=True
             p.pos=hoehle.ENTRY
             p.depth=0
-            p.mine_goal={"Kohle holen":"Kohle","Stein holen":"Stein","Expedition":"Erkunden"}.get(task,"")
+            p.mine_goal={"Kohle holen":"Kohle","Stein holen":"Stein","Eisen holen":"Eisen","Expedition":"Erkunden"}.get(task,"")
+            p.mine_target=p.bag[p.mine_goal]+1
+            if p.mine_goal=="Kohle" and self.fire_pos and not self.forge:
+                p.mine_target=max(2,p.mine_target)
             p.mine_steps=8 if p.mine_goal else 0
             if task=="Expedition":
                 p.last_trip=self.time
@@ -1189,14 +1434,14 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             t.opened=not t.opened
             self.log("Tür "+("offen" if t.opened else "geschlossen"))
         elif task=="Wohnen":
-            if not t.ready(self.time):
+            if not t.ready(self.time) or (t.resident!=p.name and self.meetings.get(p) is not t):
                 return
             t.opened=True
             t.inside.add(p.name)
             p.inside=t
             if not p.manual:
                 t.opened=not (self.weather in ("Regen","Gewitter") or phase(self.time)[0]=="Nacht")
-            p.job="Im Haus"
+            p.job="Im Haus" if t.resident==p.name else "Zu Besuch"
             p.wait=DAY-self.time%DAY if phase(self.time)[0]=="Nacht" or self.meetings.get(p) is t else 65
             self.family(t)
         elif task in ("Ausruhen","Erkunden"):
@@ -1208,7 +1453,8 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         if phase(self.time)[0]!="Nacht" or not h.ready(self.time) or day-h.last_birth<BIRTH_GAP:
             return
         residents=[q for q in self.people if q.needs.alive]
-        if len(residents)>=4*len(self.homes) or self.chest.food<6*(len(residents)+1):
+        self.assign_homes()
+        if not any(not house.resident for house in self.homes) or self.chest.food<6*(len(residents)+1):
             return
         willing=[q for q in residents if q.inside is h and ready_parent(self,q)]
         willing.sort(key=lambda q:self.meetings.get(q) is not h)
@@ -1229,14 +1475,21 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 baby.job="Im Haus"
                 baby.wait=DAY-self.time%DAY
                 self.people.append(baby)
+                self.assign_homes()
                 a.urge=b.urge=0
                 self.log(f"{a.name} und {b.name} bekommen {name}.")
                 self.say(a,f"{name} ist da! Unser Kind ist gesund.")
                 return
 
     def move(self,p,dt):
+        if p.task=="Zum Ostkap":
+            fernreise.gather(self,p,dt)
+            return
+        if wildnis.visitor(p):
+            wildnis.move(self,p,dt)
+            return
         if p.boat:
-            if p.boat.passenger is p:
+            if p.boat.driver is not p:
                 return
             if p.boat.pending:
                 self.ready_to_depart(p)
@@ -1257,6 +1510,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             # ein Boot noch mit dem Sättigungsstand des Vortags ab.
             if p.wait<=0 and not p.manual and (not dt or self.time%DAY):
                 self.decide(p)
+                riding_stop(self,p)
             if p.goal is None:
                 return
         if p.task=="Tauschen" and not p.waypoints:
@@ -1266,7 +1520,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             p.goal=p.target.pos
         if p.task in ("Jagd","Wolle","Aufsteigen") and not p.waypoints:
             p.goal=p.target.position(self.time)
-        elif p.task=="Zaun" and p.target[1] and not p.waypoints:
+        elif p.task=="Zaun" and isinstance(p.target[1],Animal) and not p.waypoints:
             p.goal=p.target[1].position(self.time)
         x,y=p.pos
         dx,dy=p.goal[0]-x,p.goal[1]-y
@@ -1276,17 +1530,20 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             return
         speed=RIDE_SPEED if p.horse else LAND_SPEED
         if p.boat or p.task in ("Auf See","Anlegen"):
-            speed=SAIL_SPEED
+            speed=fernreise.SPEED if p.boat and p.boat.large else SAIL_SPEED
         elif p.task=="Einsteigen" or p.task in LANDING_TASKS:
             speed=LAND_SPEED
         elif not p.summit and not p.cave and not p.forest and water(x,y):
             speed=SAIL_SPEED if p.aboard else SWIM_SPEED
         step=speed*dt
         dest=p.goal if dist<=step else (x+dx*step/dist,y+dy*step/dist)
-        if p.horse and water(*dest):
-            dismount(self,p)
-            step=LAND_SPEED*dt
-            dest=p.goal if dist<=step else (x+dx*step/dist,y+dy*step/dist)
+        abstieg=None
+        if (speed in (LAND_SPEED,RIDE_SPEED) and not p.cave and not p.forest
+                and not p.summit and p.task!="Einsteigen" and p.task not in LANDING_TASKS):
+            ufer=wege.uferstrecke(p.pos,dest,speed,dt)
+            if ufer is not None:
+                abstieg,step=ufer
+                dest=p.goal if dist<=step else (x+dx*step/dist,y+dy*step/dist)
         if p.summit:
             if p.task not in ("Gipfel","Hinunterklettern"):
                 self.command(p,"Hinunterklettern",auto=not p.manual)
@@ -1301,7 +1558,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
         elif not p.cave and not p.boat and p.task not in ("Auf See","Anlegen"):
             path=wege.detour(self,p.pos,dest,p.goal,p.forest,
                              p.task in ("Holz","Wohnen","Tür","Friedhof","Zum Friedhof","Tragen",
-                                        "Begraben","Durchsuchen","Bergen","Ans Ufer","Suchen"))
+                                        "Begraben","Durchsuchen","Bergen","Ans Ufer","Suchen","Aufheben"))
             if path is not None:
                 if path:
                     p.goal=path[0]
@@ -1317,6 +1574,8 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             else:
                 p.go("Am Ufer · Aussteigen")
                 return
+        if abstieg is not None and p.horse:
+            dismount(self,p,abstieg)
         p.facing_left=dx<0
         p.distance+=min(step,dist)
         p.pos=dest
@@ -1344,20 +1603,36 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             p.at_risk=False
         if p.boat:
             self.sync_boat(p)
+        elif not p.cave and not p.summit and p.task not in ("Auf See","Anlegen") and speed!=SWIM_SPEED:
+            self.trails.walk(p,(x,y),dest,min(step,dist),p.forest)
+        # Am Ende eines schnellen Schritts kann der Jäger den Wolf schon erreichen.
+        if p.task=="Wolf" and not p.waypoints and self.hunting_wolf(p):
+            return
         if dist<=step:
             self.arrive(p)
 
     def next_day(self):
+        self.trails.dawn(int(self.time//DAY))
         self.meetings.clear()
+        wildnis.dawn(self)
         year,day,_,season=self.date
         self.log(f"{season} · Tag {day} im Jahr {year}")
         for p in self.people:
             if not p.needs.alive:
                 continue
+            hungry=p.needs.eaten<p.needs.required
+            thirsty=not p.needs.water
+            last_job=p.job
             self.wake_up(p)
             loss=p.needs.finish_day()
             if not p.needs.alive:
-                self.death(p,"Tagesbedarf")
+                reason="Hunger und Durst" if hungry and thirsty else "Hunger" if hungry else "Durst"
+                self.death(p,reason,last_job)
+                continue
+            if p.boat and p.boat.voyage:
+                fernreise.ration(p)
+            elif wildnis.visitor(p):
+                wildnis.activity(self,p)
                 continue
             if loss:
                 self.log(p.name+" verliert ein Herz.")
@@ -1369,7 +1644,12 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             self.change_weather("Schnee")
         elif season!="Winter" and self.weather=="Schnee":
             self.change_weather("Sonnig")
-        for a in self.animals:
+        # Auch auf See und am Ostkap altern die Jungtiere weiter.
+        tiere=self.animals+self.fjord_animals
+        for b in self.boats:
+            if b.large:
+                tiere.extend(b.cargo.animals)
+        for a in tiere:
             if a.alive and a.young and self.time-a.born>=2*DAY:
                 a.young=False
                 a.parents=()
@@ -1388,12 +1668,15 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             self.animals.append(Animal("Ente",home,parents[0].offset-.3,born=self.time,parents=tuple(parents)))
             self.log(f"Im {'Westsee' if lake==0 else 'Ostsee'} ist ein Entenküken geschlüpft.")
         turnout(self)
+        raise_calves(self,Animal)
         for species,limit in (("Kuh",15),("Schaf",12),("Pferd",HORSE_LIMIT)):
+            if species!="Pferd":
+                limit+=max(0,sum(f.capacity for f in self.fences if f.species==species)-8)
             if species=="Pferd" and self.time<self.next_foal:
                 continue
             adults=[a for a in self.animals if a.species==species and a.alive
                     and not a.rider and self.time-a.born>=2*DAY]
-            adults=breeding_pairs(adults,self.animals)
+            adults=breeding_pairs([a for a in adults if a.parenting_until<=self.time],self.animals)
             if species=="Pferd":
                 adults=[a for a in adults if any(b is not a and
                         math.dist(a.position(self.time),b.position(self.time))<=160 for b in adults)]
@@ -1425,7 +1708,7 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                 name={"Kuh":"Kalb","Schaf":"Lamm","Pferd":"Fohlen"}[species]
                 self.log(f"Ein {name} ist geboren.")
 
-    def advance(self,seconds,*,stop_at_wreck=False):
+    def advance(self,seconds,*,stop_at_wreck=False,stop_at_ship=False,stop_at_vote=False):
         until=self.time+seconds
         while self.time<until and not self.over:
             before=self.time
@@ -1449,12 +1732,21 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
             self.settlement_tick()
             self.guard_tick(self.time-before)
             night=before%DAY>=DAY-NIGHT
+            if self.fences:
+                gate_tick(self,self.time-before)
             self.wolf_tick(self.time-before,self.time%DAY>=DAY-NIGHT)
             season=self.date[3]
             if self.bodies or self.pending_reports:
                 self.discovery_tick()
             self.missing_tick()
+            if self.ki and self.bauwahl:
+                self.baurat()
             self.council_tick()
+            if self.time>=self.werft.next:
+                alte_phase=self.werft.phase
+                expedition.tick(self)
+                if stop_at_ship and alte_phase!="Auf See" and self.werft.phase=="Auf See":
+                    until=self.time
             if self.houses and self.time>=self.next_family_check:
                 self.family_tick()
             for h in self.houses:
@@ -1477,3 +1769,5 @@ class World(Mining, Nature, Settlement, Camp, IslandCouncil, Recoveries, Seasons
                     self.camp_tick(p)
             if self.time==boundary:
                 self.next_day()
+            if stop_at_vote and self.ki and self.ki.beraet:
+                break

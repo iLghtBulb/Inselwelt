@@ -1,12 +1,14 @@
 """Zeit, Tagesbedarf und gemeinsamer Vorrat der Insel. Alle Zeiten in Sekunden."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 RADIUS = 1_000  # Meter
-LAND_SPEED = 2.0  # Meter pro Sekunde
-RIDE_SPEED = 5.0
-SWIM_SPEED = 0.5
+BEWEGUNG = 10  # Gemeinsamer Faktor für Wege, unabhängig von Uhr und Arbeitszeiten.
+LAND_SPEED = 2.0 * BEWEGUNG
+RIDE_SPEED = 5.0 * BEWEGUNG
+GUARD_SPEED = 2.0 * BEWEGUNG
+SWIM_SPEED = 0.5 * BEWEGUNG
 
 DAWN = 2 * 60
 DAYLIGHT = 15 * 60
@@ -103,6 +105,7 @@ class Stock:
     """Die Kiste im Lager. Die Spielwelt prüft die Entfernung und die Feuerstelle."""
 
     food: float = 0
+    lager: list = field(default_factory=list,repr=False,compare=False)
 
     def harvest(self, needs: Needs, species: str, cooked: bool) -> int:
         """Gesamtertrag einschließlich eines direkt gegessenen rohen Barrens."""

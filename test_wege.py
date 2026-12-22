@@ -6,6 +6,7 @@ import unittest
 from boote import PORTS
 from friedhof import Cemetery
 from fundstuecke import Body
+from regeln import LAND_SPEED
 from simulation import World
 from werkstatt import House, Node
 import wege
@@ -29,7 +30,7 @@ class WegeTests(unittest.TestCase):
                 break
             vorher=p.pos
             w.move(p,dt)
-            self.assertLessEqual(math.dist(vorher,p.pos),2*dt+1e-8)
+            self.assertLessEqual(math.dist(vorher,p.pos),LAND_SPEED*dt+1e-8)
             self.assertTrue(wege.free_position(w,p.pos,p.forest),p.pos)
             self.assertFalse(any(box.crosses(vorher,p.pos) for box in wege.obstacles(w,p.forest)))
         self.assertIsNone(p.goal)

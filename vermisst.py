@@ -5,6 +5,7 @@ import math
 from insel import terrain, CAVE, HILL, FORDS
 from natur import LANDING
 from regeln import DAY, DAWN, NIGHT
+from festland import KAP
 
 MISSING_AFTER=3*DAY
 
@@ -26,6 +27,8 @@ def sighting(p,now):
         place=f"in der Mine auf Ebene {p.depth+1}"
     elif p.forest:
         place="auf der Waldinsel"
+    elif p.pos[0]<=KAP:
+        place="in Fjordland"
     elif math.dist(p.pos,CAVE)<65:
         place="am Höhleneingang"
     elif math.dist(p.pos,LANDING)<80:
@@ -87,7 +90,9 @@ class Missing:
         if self.time<self.next_sighting:
             return
         self.next_sighting=self.time+4
-        people=[p for p in self.people if p.needs.alive]
+        # An Bord sind alle auf derselben Position. Ein gemeinsamer Eintrag in
+        # der Schiffsliste reicht, auch bei einer manuell gestarteten Fahrt.
+        people=[p for p in self.people if p.needs.alive and not (p.boat and p.boat.large)]
         self.record_sightings(people)
         if self.time<self.next_rollcall:
             return
@@ -96,9 +101,13 @@ class Missing:
         # gestorben ist, wissen die anderen erst durch Fund oder Nachricht.
         for resident in sorted(self.people,key=lambda p:self.searches[p.name].attempts if p.name in self.searches else 0):
             name=resident.name
+            if resident in self.werft.crew or (resident.boat and resident.boat.large):
+                if name in self.searches:
+                    self.end_search(name)
+                continue
             if name in self.reported_deaths or self.time-max(DAWN,resident.born,resident.arrived)<MISSING_AFTER:
                 continue
-            others=[p for p in people if p.name!=name and not p.mind.knows_death(name)]
+            others=[p for p in people if p.name!=name and p not in self.werft.crew and not p.mind.knows_death(name)]
             if not others:
                 self.end_search(name)
                 continue
@@ -106,7 +115,7 @@ class Missing:
                       key=lambda x:x.time,default=None)
             if trail and self.time-trail.time<MISSING_AFTER:
                 continue
-            team=[p for p in others if not p.manual and self.time-p.born>=self.adult_age
+            team=[p for p in others if not p.manual and p.pos[0]>KAP and self.time-p.born>=self.adult_age
                   and p not in self.council.crew and p.name not in self.searches]
             if not team:
                 continue
@@ -161,7 +170,7 @@ class Missing:
                 dest,place=routes[(n if not case.trail else n-1)%len(routes)]
                 if trail:
                     dest,place=trail.pos,trail.place
-                    if trail.forest or terrain(*dest) in ("Meer","Sandinsel"):
+                    if trail.forest or dest[0]<=KAP or terrain(*dest) in ("Meer","Sandinsel"):
                         dest,place=LANDING,"am Oststeg"
                 self.leave(p)
                 self.go_land(p,"Sucht "+name,dest,"Suchen",name)

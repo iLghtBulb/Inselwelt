@@ -63,11 +63,11 @@ class MitfahrenTests(unittest.TestCase):
         self.assertTrue(w.command(p,"Waldinsel"))
         self.assertTrue(w.command(q,"Waldinsel"))
         self.assertFalse(w.command(r,"Einsteigen",boat))
-        w.advance(20)
+        w.advance(3)
         self.assertIs(boat.driver,p)
         self.assertFalse(q.aboard)
         self.assertEqual(boat.pos,EAST[1])
-        w.advance(50)
+        w.advance(8)
         self.beide_an_bord(boat)
         self.assertNotEqual(boat.pos,EAST[1])
         self.assertFalse(r.aboard)
@@ -90,7 +90,7 @@ class MitfahrenTests(unittest.TestCase):
         self.assertFalse(w.boarding(boat))
         w.forest_decision(q)
         self.assertEqual(set(w.boarding(boat)),{p,q})
-        w.advance(35)
+        w.advance(7)
         self.assertEqual(set(boat.occupants),{p,q})
         w.advance(205)
         self.assertFalse(p.forest or q.forest or p.aboard or q.aboard)
@@ -113,17 +113,17 @@ class MitfahrenTests(unittest.TestCase):
     def test_nur_einer_steuert_auch_nach_auto_und_tageswechsel(self):
         w,p,q=self.w,self.p,self.q
         boat=self.besteigen()
-        w.time=DAY-15
+        w.time=DAY-1.5
         q.needs.eaten=0
         target=(1130,0)
         self.assertTrue(w.command(p,"Ziel",target))
         self.assertTrue(w.command(q,"Auto"))
         self.assertFalse(q.manual)
-        w.advance(20)
+        w.advance(2)
         self.beide_an_bord(boat)
         self.assertEqual(q.needs.hearts,1)
         self.assertEqual(p.needs.hearts,2)
-        self.assertEqual(boat.pos,(EAST[1][0]+20*SAIL_SPEED,0))
+        self.assertEqual(boat.pos,(EAST[1][0]+2*SAIL_SPEED,0))
         for action,point in (("Ziel",(1140,-10)),("Waldinsel",None),("Holz",None),("Aussteigen",None)):
             self.assertFalse(w.command(q,action,point),action)
         self.assertEqual(p.goal,target)

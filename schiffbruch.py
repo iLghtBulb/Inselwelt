@@ -5,14 +5,16 @@ import math
 import random
 
 from boote import BOARDING, Trip, sea_path
-from regeln import DAY, LAND_SPEED
+from insel import DRINKING
+from regeln import DAY, LAND_SPEED, BEWEGUNG
 from riffweg import BEACH, CENTER, ROUTE, collision
 from werkstatt import RECIPES
+from inventar16 import inventory, limit
 
 WRECK_CHANCE=.025
 DRIFT_TIME=150
 SEARCH_TIME=30
-SAIL_SPEED=3.0
+SAIL_SPEED=3.0*BEWEGUNG
 SALVAGE=("Wrack","Rückfahrt")
 RETURN_PATH=ROUTE[::-1]
 SEA_DISTANCE=sum(math.dist(a,b) for a,b in zip(ROUTE,ROUTE[1:]))
@@ -87,6 +89,7 @@ class Sea:
         p.job="Am Strand gestrandet"
         p.wait=15
         self.people.append(p)
+        limit(self,p,p.trade[0])
         item,lessons,message=p.trade
         article="ein" if item=="Eisenschwert" else "eine"
         cargo=f"{p.bag['Gold']} Gold, {p.bag['Eisen']} Eisen und {article} {item}"
@@ -117,21 +120,37 @@ class Sea:
                 or not p.needs.water or p.needs.eaten<p.needs.required or p.cargo
                 or self.date[3]=="Winter" and not p.warm or self.salvager()):
             return False
-        boat=self.boat_for(p)
-        eta=math.dist(p.pos,boat.shore if boat and boat.shore else BEACH)/LAND_SPEED+SEA_DISTANCE/SAIL_SPEED+SEARCH_TIME/p.pace+35
-        if not boat:
+        if not self.boat_for(p):
             recipe=RECIPES["Boot"]
-            if (recipe.missing(p.bag) or any(q.needs.alive and (self.has_boat(q) or q.task=="Boot")
+            if (recipe.missing(inventory(self,p)) or any(q.needs.alive and (self.has_boat(q) or q.task=="Boot")
                                              for q in self.people)):
                 return False
+            eta=math.dist(p.pos,BEACH)/LAND_SPEED+SEA_DISTANCE/SAIL_SPEED+SEARCH_TIME/p.pace+35
             if self.time+eta+recipe.seconds/p.pace<self.wreck_until:
                 return self.command(p,"Boot",auto=True)
             return False
-        lane=sea_path(boat.pos,ROUTE[1])
-        if not lane:
-            return False
-        eta+=sum(math.dist(a,b) for a,b in zip((boat.pos,*lane),lane))/SAIL_SPEED
-        return self.time+eta<self.wreck_until and self.command(p,"Wrack",auto=True)
+        return self.command(p,"Wrack",auto=True)
+
+    def salvage_time(self,p,boat):
+        """Zeit bis zurück zu Wasser und Essen. Kleine Boote haben keinen Reiseproviant."""
+        shore=boat.bank()
+        if not shore or not p.needs.water or p.needs.eaten<p.needs.required:
+            return math.inf
+        outward=sea_path(boat.pos,ROUTE[1])
+        back=sea_path(ROUTE[1],boat.pos)
+        if not outward or not back:
+            return math.inf
+        def seconds(path):
+            return sum(math.ceil(math.dist(a,b)/SAIL_SPEED) for a,b in zip(path,path[1:]))
+        walk=0 if p.aboard else math.dist(p.pos,shore)/LAND_SPEED+35
+        find=walk+seconds((boat.pos,*outward,*ROUTE[2:]))+SEARCH_TIME/p.pace
+        if self.time+find>=self.wreck_until:
+            return math.inf
+        drink=min((*DRINKING,*self.wells),key=lambda pt:math.dist(shore,pt))
+        food=min((math.dist(drink,store) for store in self.stores),default=0)
+        # Reserve für Aussteigen und Umwege. Heute ist die Tagesration bereits gedeckt.
+        total=find+seconds((*RETURN_PATH[:-1],*back))+(math.dist(shore,drink)+food)/LAND_SPEED+120
+        return total if total<2*DAY-self.time%DAY else math.inf
 
     def salvage_command(self,p,auto,fail):
         if p.cave or p.forest or p.on_rock:
@@ -141,7 +160,14 @@ class Sea:
         other=self.salvager()
         if other:
             return fail(other.name+" ist schon unterwegs.")
-        if not self.board_for(p,"Wrack",self.wreck,auto,fail):
+        boat=None
+        if auto:
+            options=((self.salvage_time(p,b),b) for b in self.boats
+                     if not b.large and not b.lake and self.seat_available(p,b,"Wrack"))
+            duration,boat=min(options,key=lambda pair:pair[0],default=(math.inf,None))
+            if not math.isfinite(duration):
+                return False
+        if not self.board_for(p,"Wrack",self.wreck,auto,fail,boat):
             return False
         self.say(p,"Ich fahre zum Wrack. Zwischen den Felsen ist eine schmale Durchfahrt.")
         return True
@@ -149,6 +175,9 @@ class Sea:
     def start_salvage(self,p,wreck):
         if wreck is not self.wreck or not self.salvage_available:
             return self.exit_boat(p,not p.manual,lambda reason:False)
+        if not p.manual and not math.isfinite(self.salvage_time(p,p.boat)):
+            self.log(p.name+" verschiebt die Wrackfahrt. Für den Rückweg fehlt jetzt die Zeit.")
+            return self.exit_boat(p,True,lambda reason:False)
         if math.dist(p.pos,CENTER)<125:
             lane=sea_path(p.pos,CENTER)
         else:
@@ -177,6 +206,8 @@ class Sea:
             if available:
                 wreck.find=", ".join(f"{n} {name}" for name,n in wreck.cargo.items())
                 wreck.recovered_by=p.name
+                # Bis zum Aussteigen bleibt die gesamte Ladung im Boot.
+                p.freight.update(wreck.cargo)
                 p.bag.update(wreck.cargo)
                 wreck.cargo.clear()
                 self.say(p,"Ich habe "+wreck.find+" aus dem Wrack geholt!")

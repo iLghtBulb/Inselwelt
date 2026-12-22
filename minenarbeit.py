@@ -4,6 +4,7 @@ import random
 
 import hoehle
 from ausruestung import best
+from inventar16 import inventory, limit, pay
 from bergbau import LEVELS, Mine
 from regeln import phase
 from werkstatt import Node
@@ -85,7 +86,7 @@ class Mining:
         if action=="Schacht":
             if p.depth>=LEVELS-1:
                 return fail("Tiefste Ebene erreicht.")
-            if not p.bag["Fackel"]:
+            if not inventory(self,p)["Fackel"]:
                 return fail("Für unten fehlt eine Fackel.")
             if any(math.dist(p.pos,pt)<12 for pt in floor.down) or any(
                     q is not p and q.cave and q.depth==p.depth and q.task=="Schacht"
@@ -113,7 +114,7 @@ class Mining:
         return fail("Dafür erst die Mine verlassen.")
 
     def place_torch(self,p):
-        if not p.bag["Fackel"]:
+        if not inventory(self,p)["Fackel"]:
             return False
         if p.cave:
             if not self.mine.floors[p.depth].place(p.pos):
@@ -122,7 +123,7 @@ class Mining:
             if p.swimming or p.aboard or any(math.dist(p.pos,t)<4 for t in self.torches):
                 return False
             self.torches.append(p.pos)
-        p.bag["Fackel"]-=1
+        pay(self,p,{"Fackel":1})
         self.learn(p,"Licht")
         self.log(p.name+" stellt eine Fackel auf.")
         return True
@@ -173,11 +174,11 @@ class Mining:
         elif task=="Schacht":
             below=self.mine.floors[p.depth+1]
             old=set(below.veins)
-            pos=self.mine.sink(p.depth,p.pos) if p.bag["Fackel"] else None
+            pos=self.mine.sink(p.depth,p.pos) if inventory(self,p)["Fackel"] else None
             if pos is None:
                 self.log("Hier ist kein neuer Schacht möglich.")
                 return
-            p.bag["Fackel"]-=1
+            pay(self,p,{"Fackel":1})
             self.wear_out(p,tool)
             p.pos=pos
             p.depth+=1
@@ -195,6 +196,7 @@ class Mining:
 
     def collect(self,p,kind,count):
         p.bag[kind]+=count
+        limit(self,p)
         self.learn(p,kind)
         self.revision+=1
         self.log(f"{p.name} sammelt {count} {kind}.")
@@ -209,10 +211,14 @@ class Mining:
             p.mine_steps-=1
             floor=self.mine.floors[p.depth]
             if p.mine_goal in MINING:
-                # Die Schmiede braucht zwei Stücke. Fürs erste Feuer reicht eines.
-                amount=2 if p.mine_goal=="Kohle" and self.fire_pos and not self.forge else 1
-                if p.bag[p.mine_goal]<amount:
+                # Nur der Ertrag dieser Tour zählt. Stein vom letzten Besuch
+                # liegt oft schon draußen und ersetzt keinen neuen Fund.
+                if p.bag[p.mine_goal]<p.mine_target:
                     if try_task(p.mine_goal) or try_task("Wand"):
+                        return
+                    # Nach Erschöpfung der beleuchteten Wände kann eine
+                    # vorhandene Leiter zu weiteren Steinblöcken führen.
+                    if p.mine_goal=="Stein" and floor.down and try_task("Hinab"):
                         return
             elif p.mine_goal=="Erkunden":
                 # Jede Entnahme ist ein eigener Auftrag. Zuerst bekannte Adern

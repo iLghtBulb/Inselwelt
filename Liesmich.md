@@ -1,14 +1,203 @@
-# Inselwelt 13 · Unter dem Sternenhimmel
+# Inselwelt 26 · Auf der Jagd
 
 Starte das Spiel unter Windows mit einem Doppelklick auf **Starten.cmd**. Mira, Finn und Lio spielen von selbst, auch wenn du nur zuschaust. Es gibt am Anfang weder einen Dorfplatz noch Wege, Brücke, Feuer, Kiste oder Werkzeuge. Die Figuren treffen ihre Entscheidungen lokal. Das Spiel benötigt keine Verbindung zum Internet und keinen API-Schlüssel. Beim Schließen endet die Runde. Spielstände lassen sich noch nicht speichern.
 
+## Neu in Version 26
+
+Ein Linksklick auf die **Lagerkiste** zeigt ihren Inhalt. Bis 50 Meter Entfernung kann die gewählte Figur Gegenstände einlagern oder mitnehmen. Aus der Ferne kannst du sie mit **Hingehen** zur Kiste schicken. Ein Klick auf die **Werft** zeigt die Reiseplanung, ein Klick auf das **Großschiff** die Besatzung und Ladung. Ziehen verschiebt weiterhin die Karte.
+
+Alle Lauf-, Reit-, Schwimm- und Fahrgeschwindigkeiten liegen jetzt beim Zehnfachen der ursprünglichen Werte. Die Bewohner laufen 20 m/s, reiten 50 m/s und schwimmen 5 m/s. Wölfe auf der Mutterinsel jagen mit 25 m/s. Kleine Boote fahren 30 m/s. Die Spieluhr, Arbeitszeiten und Tagesrationen bleiben unverändert.
+
+## Neu in Version 25
+
+Die Bewohner sind zu Fuß und im Sattel zehnmal so schnell wie bisher. Sie gehen 20 Meter oder reiten 50 Meter pro Spielsekunde. Für 100 Meter auf einem freien Weg brauchen sie also fünf Sekunden zu Fuß oder zwei Sekunden zu Pferd. Schwimmen, Bootsfahrten, Arbeiten und die Spieluhr behalten ihr bisheriges Tempo.
+
+## Neu in Version 24
+
+### Hauslager und Essenskiste
+
+Wähle die Figur, drücke **I** und öffne **Lager**. Auf der Mutterinsel kannst du bis 50 m vom Lager entfernt Dinge einlagern und entnehmen. Auch eigene Bodenstapel in bis zu 50 m Entfernung sind verfügbar. Ist das Lager zu weit entfernt, kannst du die Figur dorthin schicken. Klicke anschließend auf **Auto**, damit sie wieder selbst plant.
+
+- **Mein Haus · privat** gehört der fest eingezogenen Person. Gäste können den Inhalt weder sehen noch mitnehmen. Bei einem Bewohnerwechsel bleibt das alte Fach verschlossen.
+- **Essenskiste · alle** nimmt außer Essen auch Holz, Werkzeuge, Saatgut und andere Dinge auf. Was hier liegt, kann jeder im Dorf abholen. Die Haltbarkeit bleibt erhalten. Bei **Max.** nimmt die Figur nur so viel mit, wie sie tragen kann.
+- Die KI kann erreichbare Dinge ins Lager legen und wieder holen. Beim Heimkommen verstauen Bewohner auch Ersatzwerkzeuge und Wertsachen. An der Kiste teilen sie Überschüsse. Vor dem Verarbeiten müssen sie eingelagerte Materialien wieder herausnehmen.
+- Zum Nähen eines **Rucksacks** kann die Spitzhacke in der Hand bleiben. Es zählen drei Lederstücke aus der Hand, eigenen Ablagen auf derselben Insel und frei verfügbarem Leder bis 50 m. Anderen Figuren gehörende Ablagen bleiben geschützt. Der Rucksack erweitert den einen normalen Platz auf neun. Der Schwertplatz bleibt separat.
+
+### Was der Rat entscheidet
+
+Öffne **C → Inselrat**. Der Reihe nach sieht jede Figur die bisherigen Argumente und entscheidet selbst. Bei unterschiedlichen Meinungen hat die erste Person das Schlusswort und darf ihre Stimme ändern. Jede Person zählt genau einmal. Für einen Beschluss braucht es mehr als die Hälfte der Stimmen.
+
+1. **Hausbau**. Sobald ein automatischer Bau ansteht, prüft das Spiel die verfügbaren Flächen. Der Rat vergleicht Entfernung zum Lager, Zugang zu Trinkwasser und freien Raum. Gelbe Umrisse zeigen die vorgeschlagenen Plätze auf der Karte, ein grüner den gewählten. Ist der Platz inzwischen belegt, wird neu beraten. Ohne Mehrheit oder bei der Wahl „Abwarten“ wartet das Dorf mindestens einen Tag.
+2. **Zeltlager**. Nach der Entdeckung wählen die Mitglieder zwischen Angriff, Verschieben um vier Tage und dauerhaftem friedlichem Umgehen. Ein Angriff braucht zusätzlich zwei einsatzfähige Freiwillige. Wer selbst angegriffen wird, kann sich verteidigen.
+3. **Fjordland**. Erst geht es um die Vorbereitung. Wenn Schiff und Proviant bereitstehen, stimmen die Mitglieder über die Abfahrt heute oder morgen, Vertagung oder Absage ab. Mindestens zwei Freiwillige müssen sich auf denselben Tag einigen. Für die Abfahrt werden Wetter, Versorgung, Verfügbarkeit und Besatzung geprüft. Die Rundreise umfasst auch die Rückfahrt.
+
+Die Mitglieder beraten auch bei hohem Zeitraffer. Oberhalb von 10× wechselt das Spiel für die Beratung automatisch auf 1×. Die eingetippte Zahl bleibt gespeichert. Bei pausiertem Modell oder einem Fehler warten neue Beschlüsse auf gültige Antworten. Die KI-Plätze verstorbener Mitglieder können nach dem Bekanntwerden ihres Todes an andere Erwachsene gehen. Sie beginnen mit eigenen Erinnerungen.
+
+## Das lokale Modell
+
+Mit Ministral starten **Mira, Finn, Lio, Nika und Sami**. Bei **1×** kannst du ihre Gespräche am besten verfolgen. Öffne **KI** neben der Pause. Grün bedeutet, dass das Modell lokal antwortet. Gelb zeigt den Start oder eine Störung an. Du kannst die KI dort pausieren oder fortsetzen. Die Spielzeit steuerst du weiter mit der Leertaste.
+
+Die fünf teilen sich ein Sprachmodell. Es beantwortet ihre Anfragen der Reihe nach. Jede Figur bekommt ihre eigene Persönlichkeit, ihre Erfahrungen, ihre Ausrüstung und die öffentlichen Chatnachrichten. **KI ·** markiert die vom Modell formulierten Vorschläge. Sie können bei veränderter Lage verfallen. Bei der nächsten passenden Gelegenheit setzt die Figur ihren Plan um, wenn der Auftrag noch möglich ist.
+
+Die fünf Figuren können unter anderem sammeln, Werkzeuge bauen, in der Mine Rohstoffe suchen, Felder bearbeiten und Dinge lagern. Das Modell entscheidet aus den aktuell möglichen Aktionen. Wegfindung, Versorgung, Gefahr und die Ausführung der Beschlüsse laufen nach Spielregeln. Während das Modell nachdenkt, arbeiten die Figuren weiter. Manuelle Aufträge haben Vorrang. Weitere Bewohner außerhalb des Rats nutzen die Spielregeln.
+
+Beim Sammeln merkt sich jede Figur, was sie wirklich erhalten und wie viel Zeit sie dafür gebraucht hat. Bei Beeren schätzt sie danach anhand der eigenen Erfahrung, ob der Hunger vor der Nacht zu stillen ist. Nach einer erfolglosen Tour versucht sie vorübergehend etwas anderes. Der nächste Vorschlag berücksichtigt diese Erfahrungen. Die Werte gehören nur zu dieser Runde. Das Sprachmodell selbst bleibt unverändert.
+
+Über **10×** oder bei einer Störung übernehmen die Spielregeln die Alltagsarbeit. Zurück bei 1× bis 10× werden wieder individuelle Arbeitspläne angefragt. Beim Wechsel in eine neue Runde beginnen alle mit einem leeren Erfahrungsspeicher.
+
+## Neu in Version 22
+
+Klicke oben rechts auf die Zahl oder auf **Ändern**. Alternativ drückst du **T**. Tippe eine ganze Zahl von 1 bis 6000 ein und bestätige mit **Enter** oder **OK**. So kannst du auch mit 37× spielen. Mit **Esc** behältst du das alte Tempo. Während du tippst, steht die Spielzeit still. War die Runde schon vorher pausiert, bleibt sie es.
+
+Die Zahl zeigt den geschätzten Rechenaufwand in sieben Farben von Hellgrün über Dunkelgrün, Gelbgrün, Gelb, Orange und Hellrot bis Dunkelrot. Bei drei aktiven Bewohnern wechseln die Stufen bei 2×, 10×, 30×, 100×, 600× und 2000×. Größere Dörfer erreichen die höheren Stufen früher. Die Anzeige schätzt den Aufwand anhand der Einwohnerzahl und des Tempos. Sie misst keine CPU-Auslastung.
+
+## Neu in Version 21
+
+Wo die Bewohner oft entlanglaufen oder reiten, entstehen Trampelpfade. Achte zum Beispiel auf die Wege von den Häusern zum Brunnen und zur Furt. Am Ufer enden die Spuren. Im Winter erkennst du die Wege am festgetretenen Schnee.
+
+Die Wege entstehen auch bei Zeitraffer und außerhalb deines Bildausschnitts. Wenn niemand mehr einen Weg benutzt, verblasst er allmählich. Nach spätestens 60 Spieltagen ist er verschwunden.
+
+## Neu in Version 20
+
+### Wie weit reicht das Essen?
+
+Öffne **Dorfleben → Vorräte**. Dort siehst du den Tagesbedarf, die Reichweite des Lagers, die angebauten und reifen Flächen und die bisherigen Erträge aus Milch, Brot und gekochtem Mais. Mit der Leertaste kannst du die Zeit auch in dieser Ansicht anhalten. Der Proviant für das Schiff zählt getrennt.
+
+Im Sommer beginnen die Bewohner, den Vorrat für den Winter aufzustocken. Das Ziel sind **30 Tage** bei drei Barren pro Person und Tag. Sie beschaffen auch im Winter weiter Nahrung. Gegen Winterende sinkt das Ziel auf eine Woche. Wie weit das Dorf kommt, hängt unter anderem von der Größe der Herden und der Zahl der Helfer ab.
+
+Bei der automatischen Feldarbeit teilen sich die Bewohner Saatgut, Ernte und Mehl im Lager. So kann eine Person säen, eine andere ab Tag 160 im Folgejahr ernten und eine dritte das Essen zubereiten. Sie legen mit wachsender Bevölkerung weitere Beete an. Im Winter bleibt die Aussaat gesperrt.
+
+Unter **Daten → Dorf & Feld → Kuh im Gehege melken** kannst du selbst eine Figur zum Melken schicken. Jede ausgewachsene Kuh in einem geschlossenen Gehege gibt höchstens einmal am Tag Milch. Erst wenn die Figur sie ins Lager bringt, kommen **drei Barren** hinzu. Zwei ausgewachsene Kühe oder Schafe können in einem geschlossenen Gehege mit Platz für Nachwuchs ein Kalb oder Lamm bekommen.
+
+### Platz für weitere Häuser
+
+Ab fünf fertigen Häusern können mehrere Erwachsene gemeinsam Holz, Stein und Schilf zum Lager bringen. Unter **Dorfleben** siehst du den gemeinsamen Beitrag zum nächsten Haus. Der Bau kostet insgesamt 20 Holz, 30 Stein und 2 Schilf und dauert fünf Tage. Ist der Dorfkern voll, suchen die Bewohner weiter draußen einen freien Bauplatz.
+
+### Wann fährt das Schiff wieder?
+
+Nach der Rückkehr besprechen die Bewohner mit Ministral frühestens nach sieben Tagen und im klassischen Spiel ab dem nächsten Frühjahr, ob sie erneut nach Fjordland segeln. Sie verwenden dasselbe Schiff. Für eine weitere automatische Reise müssen mindestens zwei Erwachsene abfahren können, mindestens ein Erwachsener muss zurückbleiben und im Lager muss nach dem Beladen noch Essen für sieben Tage liegen. Bei Gewitter warten sie. **Werft** oder **V** zeigt die bisherigen Reisen und den nächsten Schritt an.
+
+## Neu in Version 19
+
+### Auf der Karte
+
+Die Navigation oben links führt zur **Mutterinsel**, in die **Mine**, nach **Fjordland**, zur **Werft** und zum **Schiff**. Mit der Taste oben in der Mitte oder der Leertaste pausierst du die Runde.
+
+Links zeigt das Thermometer Wetter und Temperatur. Oben rechts auf der Karte findest du die Koordinaten am Mauszeiger, das Lager, die Feuerstelle und die Tiere. Klicke ein Tierbild an, um die Tiere dieser Art nacheinander zu sehen.
+
+Wähle rechts einen Bewohner. Unter der Karte findest du **Auto**, **Inventar**, **Folgen** und **Daten**. In der Mine und auf dem Globus liegen diese Tasten rechts. **Daten** öffnet das Profil der Figur. Hier findest du auch Aufträge, Werkstatt, Schmiede, Dorf & Feld und Wissen.
+
+### Warum wächst mein Dorf gerade nicht?
+
+Unter **Dorfleben** stehen Wohnplätze, Essensvorrat und der aktuelle Grund, falls kein Nachwuchs möglich ist. Jede Person braucht ein eigenes Haus. Mehrere Erwachsene können sich auf das nächste Haus vorbereiten. Sie suchen abgelegte Spitzhacken, holen freie Steine und legen Material für Ersatzwerkzeug zurück. Der Hausbau dauert weiterhin fünf Tage.
+
+### Wann legt das Schiff ab?
+
+**Werft** oder **V** zeigt, was für die erste Reise noch fehlt. Die Bewohner suchen nach abgelegten Scheren und Ersatzmaterial. Wenn das Dorf sonst hungert, kann die Werft unverladenen Proviant zurückgeben. Die Besatzung füllt ihn vor der Abfahrt wieder auf. Nach der Heimkehr stehen das Abfahrtsdatum und das Rückkehrdatum im Werftfenster. Mit **Pause bei Abfahrt** verpasst du auch im Zeitraffer den Aufbruch nicht.
+
+### Fundstücke
+
+Drücke **B** oder zoome heran. Ein Rechtsklick auf ein Fundstück schickt die gewählte Figur dorthin. Im Inventar kannst du Gegenstände in Reichweite direkt aufheben. Fehlt Platz, lege etwas ab oder nähe einen Rucksack. Im Automatikmodus nehmen die Figuren brauchbare eigene und herrenlose Dinge in der Nähe mit. Lockfutter in Gehegen bleibt für die Tiere liegen.
+
+## Das große Schiff
+
+### Personen und Fracht
+
+Drücke **L** oder wähle **Schiff** in der Werft. Das Menü hält die Spielzeit an. Die vier Bereiche haben getrennte Kapazitäten.
+
+- **Personen** umfasst 100 Plätze einschließlich der Person am Steuer. Wähle einzelne Reisende oder **Alle einsteigen**. Schließe das Menü, damit sie zum Schiff gehen. Öffne es mit **L** erneut, sobald alle an Bord sind.
+- **Tiere** nimmt bis zu 50 freie Tiere auf. Tiere mit Reiter, auf der Flucht oder in einem laufenden Auftrag bleiben an Land.
+- **Waren** hat 50 Plätze. Bis zu 1.000 Samen einer Sorte oder 1.000 Fäden belegen jeweils einen Platz.
+- **Essen** hat keine Obergrenze. Der Proviant wird während der Fahrt verbraucht. Lebensmittel belegen keine Warenplätze.
+
+An beiden Anlegern kannst du **1**, **10** oder **Alle** wählen und die jeweilige Menge einladen oder ausladen. Wähle eine Figur aus, um ihre Vorräte zu sehen. Ausgeladene Waren liegen am Steg. Übrige Ladung bleibt bis zum Ausladen an Bord.
+
+### Was liegt auf dem Boden?
+
+Bei vollem Inventar legen die Bewohner Überschüsse ab. Nach der Jagd bleibt oft Leder liegen, nach dem Holzfällen sind es Baumsamen. Zoome heran oder drücke **B**, um alle Ablagen zu sehen. Zeige mit der Maus auf einen Stapel, um Inhalt und Menge zu prüfen. Bewusst abgelegte Gegenstände und Futter für die Tiere bleiben auch in der Übersicht sichtbar.
+
+## Die Reise nach Fjordland
+
+### Wie fährt das Dorf von selbst nach Fjordland?
+
+Lass mindestens zwei Erwachsene auf der Hauptinsel auf **Auto**. Öffne **Werft** mit **V**, auf der Karte oder im Atlas unter **Fjordland**. Dort siehst du, wer mitfahren möchte und wer lieber wartet. Du kannst auch den Materialvorrat prüfen und Aufträge fürs Handwerk geben.
+
+Mit **Pause bei Abfahrt** hält der Zeitraffer an, sobald die Besatzung ablegt. Die Kamera springt zum Schiff. Mit der Leertaste geht es weiter. Der Schalter ist anfangs ausgeschaltet.
+
+Die Bewohner achten bei der Abstimmung auf Wohnraum, Vorräte, Schafe und eine Schmiede. Der Bau beginnt, wenn mindestens zwei Figuren zustimmen und die Ja-Stimmen in der Mehrheit sind. Sonst besprechen die Bewohner die Reise später noch einmal.
+
+### Vom Schaf zum Segel
+
+Das große Schiff braucht **100 Holz und 400 Stück Stoff**. Die Bewohner teilen sich die Arbeit.
+
+1. Mit einer Schere holen sie pro Schur eine Wolle. Für das Segel sind **400 Schuren** nötig. Dasselbe Schaf kann alle zwei Spieltage erneut geschoren werden.
+2. Aus einer Wolle entstehen in vier Minuten **1.000 Fäden**.
+3. Für die gemeinsame Nähmaschine brauchen sie zusätzlich **vier Stück Werkholz**. An der Maschine verarbeitet eine Figur 1.000 Fäden in drei Minuten zu einem Stück Stoff. Die Zeiten gelten für ausgeruhte Figuren.
+
+Wenn du mithelfen möchtest, wähle eine Figur auf der Hauptinsel aus. Sie kann Holz, Werkholz, Wolle, ganze Bündel mit je 1.000 Fäden und fertigen Stoff an die Werft liefern.
+
+### Die Überfahrt zum Ostkap
+
+Für die erste Reise sammeln die Bewohner mindestens **24 Barren** aus dem Nahrungsüberschuss und dem Proviant an Bord. Mindestens zwei satte Erwachsene mit Trinkwasser treffen sich am Westufer. Wer zwei Herzen hat, bekommt Vorrang. Mit einem Herz darf man ebenfalls mitfahren. Sind Kinder auf der Insel, bleibt mindestens ein Erwachsener bei ihnen. Wenn der Vorrat reicht, können bis zu 100 Personen mitfahren. Bei Gewitter warten sie. Im Herbst und Winter brauchen sie Winterkleidung. Für jede Person sind 12 Barren und Wasser für 4 Tage eingeplant. Bei 100 Personen sind das 1.200 Barren für die Hinfahrt. Nach dem Besuch im Dorf am Ostkap ergänzt die Mannschaft dort den Proviant für die Rückfahrt.
+
+Das ursprüngliche Schiffstempo lag bei **4,5 Knoten** (rund 8,3 km/h). Bei einer [Versuchsfahrt des Wikingerschiffsmuseums in Roskilde](https://www.vikingeskibsmuseet.dk/en/professions/boatyard/experimental-archaeological-research/sailing-trials/trial-voyages) erreichte der Nachbau *Ottar* diesen Durchschnitt auf einer Teilstrecke von 147 Seemeilen mit leichtem Rückenwind. In Version 26 fährt es mit **45 Knoten**. Für 100 km braucht es bei **1× etwa 72 Minuten**, also rund **2,5 Spieltage**. Die Crew nimmt pro Person vier Tagesrationen mit, damit auch eine späte Abfahrt abgedeckt ist.
+
+### Selbst eine Fahrt starten
+
+1. Nach der Heimkehr kannst du das große Schiff wieder benutzen. Lass eine bis 100 Figuren über **L** oder per Rechtsklick einsteigen. Pro Person brauchst du 12 Barren. Die kleinen Boote bleiben für Fahrten rund um die Inseln und auf den Seen.
+2. Wähle **Schiff → Überfahrt starten**. Alternativ kannst du die Reise mit einer Figur an Bord im Atlas starten.
+3. Am Ostkap besuchen Figuren auf **Auto** das Dorf. Per Rechtsklick kannst du sie auf Erkundung schicken. Für die Rückfahrt müssen alle lebenden Mitreisenden zu Fuß bis auf 300 m an den Steg kommen. Wähle **Fjordland → Zurück zur Insel**.
+
+## Neu in Version 16
+
+### Der Kontinent Fjordland
+
+**Fjordland** oder **G** öffnet den Atlas. Klicke auf eine Zahl oder einen Ortsnamen, um mit der Kamera dorthin zu springen. **Auf der Erde zeigen** zeigt die Lage auf dem Globus. Mit **Pos1** oder **Karte** kommst du zur Inselgruppe zurück. Die offenen Meeresflächen ändern sich mit dem Ort. Es gibt keine gespiegelten Bildhälften mehr.
+
+Der Kontinent hat rund 24,7 Millionen km² Landfläche. Die kürzeste Strecke von der Westküste zum Ostkap beträgt 100 km. In der Steppe ziehen Bisons und Wildpferde umher. Auf dem Wolkengrat findest du Bergziegen, auf dem Blausee Enten und in den Wäldern Beeren, Wölfe und Bären. Vögel ziehen über die Landschaft. Die Goldwüste liegt südlich der großen Seen. Fahre mit der Maus über ein Tier, um seinen Namen zu lesen.
+
+Die Simulation berechnet entfernte Tiergruppen erst in der Nähe einer Kamera oder eines Reisenden. Die Herden bleiben an ihre Landschaft gebunden. Die Dörfer rechnen Ernten und Nachwuchs auch ohne Zuschauer weiter. Ihre Bewohner folgen einfacheren Tagesabläufen als die Inselbewohner. Die Küstenleute und die Bauern am Weidenhof versorgen Gäste. Im Lager Rotfels greifen Barbaren an. Wölfe laufen mit 27 m/s und treffen für ein Herz. Bären laufen mit 13,5 m/s und treffen für zwei Herzen.
+
+Die Bauern am Ostkap geben Reisenden Mais mit, solange sie Vorräte haben. In der Nähe des Hafens findest du westlich im Wald Raubtiere.
+
+### Inventar, Wohnplätze und Weiden
+
+- **Inventar** oder **I** zeigt getragene Gegenstände und Bodenstapel bis 50 m Entfernung. Ein Schwert hat einen eigenen Platz. Daneben ist ein Platz frei. Ein Rucksack aus drei Leder bringt acht weitere Plätze. Getragene Kleidung und Rüstung haben eigene Plätze. Jagdbeute belegt einen normalen Platz. Bis zu 1.000 Samen einer Sorte belegen einen Platz.
+- **Ablegen** legt einen Gegenstand bei der Figur ab. Bei Saatgut wählst du zwischen einem Samen und einem Stapel. Eine andere Figur kann die Sachen aufheben. Das gilt auch für Gegenstände in einem beleuchteten Teil der Mine.
+- Überschüsse bleiben als Stapel am Fundort liegen. Beim Bauen können die Figuren eigene Baustoffe auf derselben Insel heranschaffen. Das kostet zusätzliche Arbeitszeit. Über das Meer nehmen sie nur ihre Ausrüstung und die Bootsladung mit.
+- Pro Haus gibt es einen Wohnplatz. Besuch ist möglich. Ein Kind braucht ein freies Haus. Unter **Dorfleben** siehst du die Belegung.
+- **Werkstatt → Freies Gehege zeichnen** erlaubt rechteckige Gehege auf freiem Boden der Hauptinsel. Klicke zwei gegenüberliegende Ecken an. Vor dem zweiten Klick siehst du den Holzbedarf von zwei Holz pro Meter. Mit **Esc** brichst du ab.
+- Mit einem Linksklick auf das Tor öffnest oder schließt du es. Ein Rechtsklick öffnet das Tor und legt einen Futterbarren im Gehege aus. Du kannst auch Essen im Gehege ablegen. Schließe das Tor, wenn die Tiere im Gehege sind. Auch Wölfe können durch offene Tore laufen.
+
+### Vom Maiskolben zum Abendessen
+
+Auf der Südwiese wächst Wildmais. **Dorf & Feld → Mais sammeln** bringt zwei rohe Kolben. **Mais entkörnen** macht aus einem rohen Kolben 20 Samen. Mit einer Hacke kannst du damit einen Quadratmeter bestellen. Der Mais wird wie der Weizen im folgenden Spätsommer reif. Ein Feld liefert vier Kolben.
+
+Schmiede unter **Dorf & Feld** einen wiederverwendbaren Kessel aus einem Eisen. Hole Wasser und wähle **Mais kochen**. Pro Kolben und Portion Wasser erhält das Lager zwei Barren. Dafür muss eine gewöhnliche Feuerstelle brennen. Hast du schon einen Ofen, baue in der Werkstatt aus drei Stein und einer Kohle eine zweite Feuerstelle.
+
+## Neu in Version 15
+
+Zeige mit der Maus auf einen Ort der Erde und drehe das Mausrad. So kannst du auch auf der Rückseite der Erde bis zur Oberfläche zoomen. **+** und **−** zoomen zur Bildmitte.
+
+Ziehe die Ansicht mit der linken Maustaste oder halte eine Pfeiltaste gedrückt. Drücke zum Beispiel **↑** und **→** zusammen, um nach rechts oben zu fahren. Das geht auch in der Pause. Auf dem offenen Ozean stehen unten die Koordinaten der Bildmitte. **Pos1** oder **Karte** zeigt wieder die Inselgruppe.
+
+## Neu in Version 14.1
+
+Wölfe suchen im ganzen Wald nach ungeschützten Tieren. Wenn **Folgt einer Fährte** am Wolf steht, nähert er sich der Beute. Ab 70 Metern kann die Verfolgung beginnen. Auch Tiere in der Nähe eines satten Wolfs fliehen. In der **Chronik** kannst du Jagden und Bisse nachlesen. **Dorfleben** zeigt auch an, ob das Rudel gerade eine Fährte verfolgt, jagt oder satt ist.
+
+## Neu in Version 14
+
+Zoome bei Nacht in die Karte hinein. Am Wolf steht, wen er verfolgt, zum Beispiel **Jagt Mira**. Flüchtende Tiere erkennst du am Hinweis **Flieht**. Bei Bewohnern siehst du die Flucht in der Aufgabenanzeige.
+
+Das Rudel beginnt mit drei Wölfen. Jeder getötete Wolf fehlt ab sofort für den Rest der Runde. Unter **Dorfleben → Schutz der Herde** steht die Zahl der überlebenden Wölfe auch bei Tag. Erst eine neue Spielrunde startet wieder mit drei Wölfen.
+
 ## Neu in Version 13
 
-Klicke oben links auf **Erde**. Halte die linke Maustaste gedrückt und ziehe die Kugel in eine beliebige Richtung. Das Mausrad zoomt. Mit der Leertaste stoppst du die Spielzeit und kannst dich in Ruhe umsehen.
+Drücke **E** oder klicke auf **? → Erde**. Halte die linke Maustaste gedrückt und ziehe die Kugel in eine beliebige Richtung. Das Mausrad zoomt. Mit der Leertaste stoppst du die Spielzeit und kannst dich in Ruhe umsehen.
 
 Öffne **Planeten** und wähle die Sonne oder einen der sieben anderen Planeten. Die Kamera dreht sich so, dass du den Himmelskörper neben der Erde siehst. Unten steht seine Entfernung in Millionen Kilometern. Du kannst auch direkt auf seinen Namen am Himmel klicken. Ziehe mit der Maus, um die Verfolgung zu beenden.
 
-**Erde** richtet den Blick wieder auf die Inseln. **Inseln markieren** zeigt einen gelben Suchkreis. Mit einem Klick auf die Inseln oder auf **Karte** kommst du zurück. Beim starken Hineinzoomen führt dich die Kamera ebenfalls wieder zur Inselgruppe.
+**E** richtet den Blick wieder auf die Inseln. **Inseln markieren** zeigt einen gelben Suchkreis. Mit einem Klick auf die Inseln oder auf **Karte** kommst du zurück.
 
 Der Himmel folgt der Spieluhr. Als ersten Frühlingstag habe ich den 20. März 2026 gewählt. Die Positionen von Sonne und Planeten werden offline nach [Bahndaten des JPL](https://ssd.jpl.nasa.gov/planets/approx_pos.html) angenähert. Die Sonne beleuchtet die Erde. In dieser Weitwinkelansicht erscheinen die Planeten als Lichtpunkte. Damit du auch die lichtschwächsten findest, erhalten sie eine Mindesthelligkeit. Die Milchstraße, die Hintergrundsterne und die Wolken sind frei gestaltet.
 
@@ -20,7 +209,7 @@ Der Vulkan hat in allen vier Jahreszeiten einen breiteren Krater und ausladender
 
 ### Die Erde und die Sandinsel
 
-Zoome mit dem Mausrad oder **−** immer weiter heraus. Über **Erde** kommst du direkt zur Ansicht der Ozeanwelt vor der Milchstraße. Die drei Inseln sind dort nur wenige Pixel groß. Mit **Inseln markieren** findest du sie wieder. Ein Klick auf die Inseln oder **Karte** bringt dich zurück. Die Simulation läuft beim Zoomen weiter, außer du drückst die Leertaste für eine Pause.
+Zoome mit dem Mausrad oder **−** immer weiter heraus. Über **E** kommst du direkt zur Ansicht der Ozeanwelt vor der Milchstraße. Die drei Inseln sind dort nur wenige Pixel groß. Mit **Inseln markieren** findest du sie wieder. Ein Klick auf die Inseln oder **Karte** bringt dich zurück. Die Simulation läuft beim Zoomen weiter, außer du drückst die Leertaste für eine Pause.
 
 Die kleine Sandinsel liegt nördlich des Kanals. Wähle eine Figur mit Zugang zu einem freien Boot aus und klicke mit rechts auf den Sand. Für eine gemeinsame Reise gib beiden Figuren vor dem Ablegen dasselbe Ziel. Per Rechtsklick auf die Hauptinsel geht es wieder nach Hause. Auf der Sandinsel gibt es kein Trinkwasser.
 
@@ -28,13 +217,13 @@ Auf der Waldinsel ragt der verschneite Vulkan jetzt höher über das Zeltlager. 
 
 ### Pferde und Reiten
 
-Klicke rechts in der Zeile **Insel** auf das Pferdebild, um ein Pferd zu finden. Weitere Klicks zeigen dir die anderen Pferde. Das geht auch bei Kühen, Schafen und Enten.
+Klicke oben auf der Karte auf das Pferdebild, um ein Pferd zu finden. Weitere Klicks zeigen dir die anderen Pferde. Das geht auch bei Kühen, Schafen und Enten. Wenn sich der Umweg auf längeren Arbeitswegen lohnt, holen die Bewohner ein bereits gesatteltes Pferd und reiten zum ursprünglichen Ziel.
 
 1. Für jede erlegte Kuh und jedes erlegte Pferd bekommt die Figur ein Stück Leder. Wie bei der übrigen Jagd benötigt sie eine Waffe. Die Kuh liefert zusätzlich Fleisch.
 2. Unter **Werkstatt → Sattel** verarbeitet die Figur drei Stück Leder. Ausgeruht dauert das 30 Spielsekunden.
 3. Rechtsklick auf ein erwachsenes Pferd lässt die Figur aufsteigen. Unter **Aufträge → Pferd reiten** sucht sie selbst ein geeignetes Pferd. Beim Absteigen bleibt der Sattel auf dem Tier.
 
-Im Sattel legt die Figur an Land fünf Meter pro Sekunde zurück. Zu Fuß sind es zwei. Die Anzeige unten zeigt die Herzen des Pferdes. Bei Angriffen und im Feuer trifft der Schaden zuerst das Pferd. Erst nach dessen Tod treffen weitere Angriffe die Rüstung oder die Figur. Hunger, Durst und extreme Temperaturen betreffen sie weiterhin direkt. Vor dem Schwimmen, einer Bootsfahrt und dem Betreten eines Hauses oder der Mine steigt sie ab.
+Im Sattel legt die Figur an Land 50 Meter pro Sekunde zurück. Zu Fuß sind es 20. Die Anzeige unten zeigt die Herzen des Pferdes. Bei Angriffen und im Feuer trifft der Schaden zuerst das Pferd. Erst nach dessen Tod treffen weitere Angriffe die Rüstung oder die Figur. Hunger, Durst und extreme Temperaturen betreffen sie weiterhin direkt. Vor dem Schwimmen, einer Bootsfahrt und dem Betreten eines Hauses oder der Mine steigt sie ab.
 
 Am Anfang gibt es zwei bis drei Pferde. Zwei erwachsene Pferde in der Nähe voneinander können alle drei Tage ein Fohlen bekommen. Es wächst in zwei Tagen heran. Die Herde kann auf sechs Pferde anwachsen.
 
@@ -42,15 +231,15 @@ Am Anfang gibt es zwei bis drei Pferde. Zwei erwachsene Pferde in der Nähe vone
 
 Figuren und Tiere verschwinden hinter Baumkronen. Bei der ausgewählten Figur wird die Krone leicht durchsichtig. Die Herden umgehen Baumstämme und passen ihre Wanderwege an, wenn gepflanzte Bäume ausgewachsen sind. Blumen sind kleiner und Häuser und Schmieden halten mehr Abstand. Friedhöfe lassen die Hänge des Vulkans frei.
 
-## Zu zweit an Bord
+## Zu zweit im kleinen Boot
 
 ### Wo entsteht das Boot?
 
-Im Automatikmodus vergleichen die Bewohner freie Uferstellen. Sie berücksichtigen ihr Reiseziel, den Fußweg, die freie Ausfahrt und ihre Persönlichkeit. Für die Waldinsel suchen sie an der Ostküste, für das Wrack im Südwesten. Beim gemeinsamen Bau zählt auch der Weg der zweiten Person. Die Figur erklärt ihre Wahl im Chat oder im Inselrat. Wähle die Figur aus oder schalte **Orte** ein, um die Boje mit Wimpel am Bauplatz zu sehen.
+Im Automatikmodus vergleichen die Bewohner freie Uferstellen. Sie berücksichtigen ihr Reiseziel, den Fußweg, die freie Ausfahrt und ihre Persönlichkeit. Für die Waldinsel suchen sie an der Ostküste, für das Wrack im Südwesten. Beim gemeinsamen Bau zählt auch der Weg der zweiten Person. Die Figur erklärt ihre Wahl im Chat oder im Inselrat. Wähle die Figur aus oder blende mit **M** die Ortsnamen ein, um die Boje mit Wimpel am Bauplatz zu sehen.
 
 ### Zu zweit unterwegs
 
-Jedes Boot hat zwei Plätze. Die erste Person an Bord steuert, die zweite fährt mit. Wenn beide dieselbe Überfahrt planen, wartet das Boot am Ufer auf die zweite Person. Wer allein unterwegs ist, kann auch allein losfahren. Für eine gemeinsame Reise prüft der Inselrat zuerst, ob ein Boot frei ist. Wenn eins fehlt, baut es eine Person für beide aus insgesamt 30 Holz.
+Jedes kleine Boot hat zwei Plätze. Die erste Person an Bord steuert, die zweite fährt mit. Wenn beide dieselbe Überfahrt planen, wartet das Boot am Ufer auf die zweite Person. Wer allein unterwegs ist, kann auch allein losfahren. Für eine gemeinsame Reise prüft der Inselrat zuerst, ob ein Boot frei ist. Wenn eins fehlt, baut es eine Person für beide aus insgesamt 30 Holz.
 
 Wähle die erste Figur und klicke mit der rechten Maustaste auf ein Boot am Ufer. Wiederhole das mit der zweiten Figur am selben Boot. Unten auf der Karte kannst du beide einzeln auswählen. Gib der Person am Steuer per Rechtsklick aufs Wasser den Kurs vor. Steigt sie am Ufer aus, übernimmt die andere das Steuer.
 
@@ -72,7 +261,7 @@ Mit **Linksklick auf eine Leiche → Leiche tragen** kannst du selbst eingreifen
 
 ## Dorfleben
 
-Die Bewohnerliste enthält nur noch Lebende. Mit **Tote** oben rechts öffnest du die separate Liste der verstorbenen Bewohner und Barbaren. Hier siehst du, wann sie gestorben sind und wer sie gefunden oder begraben hat. Nur du kannst diese Übersicht öffnen. Die KIs erfahren weiterhin erst durch einen eigenen Fund oder den Chat von einem Tod.
+Die Bewohnerliste enthält nur Lebende. Mit **Tote** oben rechts öffnest du die separate Liste der verstorbenen Bewohner und Barbaren. Hier siehst du die Todesursache, die letzte Tätigkeit, Zeitpunkt und Fundstatus. Diese Angaben bleiben nach der Beerdigung erhalten. Nur du kannst diese Übersicht öffnen. Die KIs erfahren weiterhin erst durch einen eigenen Fund oder den Chat von einem Tod.
 
 Auf beiden Inseln verschwinden alte Baumstümpfe nach **sieben Spieltagen**. An dieser Stelle kannst du vorher oder nachher mit einem Samen einen Baum pflanzen. Von selbst wächst dort kein Holz nach.
 
@@ -82,7 +271,7 @@ Das Klippenriff folgt unten links auf der Karte der Südwestküste. Klicke oben 
 
 Mit **Dorfleben → Pause bei Schiffbruch** hält die Zeit beim nächsten Schiffbruch an und die Kamera springt zum Wrack. So verpasst du auch bei 6000× keine Fahrt. Klicke zum Zuschauen auf **10×**. Die Pause bei Schiffbruch ist anfangs ausgeschaltet.
 
-- Sobald die Schiffbrüchigen das Dorf informiert haben, kann ein satter, mit Wasser versorgter Erwachsener mit Boot selbst losfahren. Ist noch kein Boot vorhanden, kann eine KI aus 30 Holz eines bauen. Während der Fahrt springst du über **Dorfleben → Fahrt ansehen** direkt zur Figur.
+- Sobald die Schiffbrüchigen das Dorf informiert haben, kann ein satter, mit Wasser versorgter Erwachsener mit Boot selbst losfahren. Vor dem Aufbruch prüft die Figur auch, ob sie den Rückweg bis zu Essen und Wasser schafft. Ist noch kein Boot vorhanden, kann eine KI aus 30 Holz eines bauen. Während der Fahrt springst du über **Dorfleben → Fahrt ansehen** direkt zur Figur.
 - Du kannst auch eine Figur mit Boot auswählen und **Dorfleben → Zum Wrack** anklicken oder mit der rechten Maustaste auf den Schiffsrumpf klicken. Der goldene Weg zeigt den Kurs zwischen den Felsen. Ein Rechtsklick auf ein anderes Ziel übernimmt die Steuerung. Mit **Auto** gibst du die Kontrolle zurück.
 - Wer einen Felsen rammt, verliert ein Herz und hält an. In den Lücken kann man gefahrlos hindurchfahren. Wer ohne Boot schwimmt, muss weiterhin auf Haie achten.
 - Die Suche am Wrack dauert ausgeruht 30 Spielsekunden. In der Ladung liegen **2 bis 5 Gold**, **3 bis 6 Eisen** und eine Eisenaxt, ein Eisenschwert, eine Eisenspitzhacke oder ein Eisenpanzer. Pro Wrack gibt es genau eine Ladung. Die Figur meldet den Fund im Chat und fährt zur Bucht zurück.
@@ -95,9 +284,10 @@ Die Person behält 1 bis 3 Gold, 2 bis 5 Eisen und einen wertvollen Gegenstand. 
 
 ### Wölfe und Herdenschutz
 
-- Nachts jagen Wölfe auf der Hauptinsel ungeschützte Schafe. Jede dritte Nacht streift ein Wolf auch durch das Grasland außerhalb des Waldes, sofern noch Wölfe da sind. Ab dem Einholen bleiben sechs Sekunden zum Eingreifen. Ein erbeutetes Schaf reicht dem Rudel für drei Nächte.
-- Bewaffnete KIs wehren sich und verteidigen Schafe in der Nähe. Für die manuelle Jagd wählst du eine bewaffnete Figur und klickst mit rechts auf den Wolf. **Aufträge → Wolf jagen** wählt den nächsten Wolf aus. Ein Wolf hat zwei Herzen. Jeder Treffer nutzt die Waffe ab. Mit einem Bogen kann die Figur aus der Entfernung schießen. Der Bau eines getöteten Wolfs bleibt die nächsten drei Nächte leer.
-- In der Automatik bauen die KIs ein 8 Meter langes Gatter aus 16 Holz für bis zu vier Schafe. Wenn genügend Tiere da sind, bleiben auch Schafe auf der freien Weide. Im Gehege ist Platz für Lämmer. Die automatischen Jäger verschonen die letzten beiden erwachsenen Schafe im Gatter.
+- Nachts verfolgen Wölfe auf der Hauptinsel Schafe, Kühe, Pferde und Bewohner auch über den Waldrand hinaus. Jede dritte Nacht kann ein Wolf eine Fährte im Grasland aufnehmen. Verliert er die Spur oder dauert die Jagd zu lange, gibt er auf.
+- Die Tiere fliehen und kehren nach der Gefahr auf ihre Weide zurück. Hat ein Wolf ein Tier eingeholt, bleiben sechs Sekunden bis zum ersten Biss. Ein Biss kostet das Tier ein Herz. Nach einem Fang ist das Rudel bis zum Morgen satt. In der nächsten Nacht können die Wölfe wieder Tiere jagen.
+- Im Automatikmodus unterbrechen Bewohner bei Gefahr ihre Arbeit und fliehen. Bewaffnete wehren sich, wenn sie eingeholt werden, und helfen anderen in der Nähe. Für die manuelle Jagd wählst du eine bewaffnete Figur und klickst mit rechts auf den Wolf. **Aufträge → Wolf jagen** wählt den nächsten Wolf aus. Ein Wolf hat zwei Herzen. Jeder Treffer nutzt die Waffe ab. Mit einem Bogen kann die Figur aus der Entfernung schießen.
+- In der Automatik bauen die KIs zunächst ein Gatter für Schafe. Ab drei fertigen Häusern können sie bei wachsenden Herden zusätzliche Gehege für Schafe und Kühe anlegen und freie Plätze mit Lockfutter besetzen. Ein 8 Meter langes Gatter kostet 16 Holz und bietet vier Tieren Platz. Bei der Jagd lassen sie Zuchtpaare im geschlossenen Gehege am Leben.
 - Für den manuellen Bau gehst du bis auf 25 Meter an die Herde heran. Wähle in **Werkstatt** die Zaunlänge und anschließend **Zaun**. 4, 8 und 12 Meter ergeben geschlossene Gehege für 1, 4 und 9 Tiere. Ein einzelnes Meterstück bietet keinen Schutz. Während des Baus laufen nahe Tiere hinein. Schutz besteht erst nach Fertigstellung.
 
 ### Familien
@@ -109,7 +299,7 @@ Später geborene KIs berücksichtigen bereits gemeldete Todesfälle beim Planen 
 - **C → Suche** zeigt die Gespräche über vermisste Bewohner. Wenn drei Spieltage lang niemand eine Person gesehen hat, verabreden sich bis zu zwei Erwachsene zu einer Suche. Sie folgen der letzten bekannten Spur und überprüfen weitere Orte. Wer jemanden lebend wiederfindet, sagt im Chat Bescheid. Ein unbemerkter Tod löst keine Nachricht aus.
 - **Linksklick auf ein Haus** öffnet die Innenansicht mit Bewohnern, Tür, Dach und Vorräten. Mit **Vorheriges** und **Nächstes** wechselst du zwischen Gebäuden. Auch Baustellen kannst du ansehen. Die Zeit läuft weiter, bis du pausierst. Der Blick hinein verändert die Tür nicht.
 - **Rechtsklick auf den großen Felsen im Westsee oder die Klippe der Waldinsel** schickt die Figur auf derselben Insel zum Aufstieg. Der Aufstieg dauert 20 Sekunden. Oben markieren gelbe Punkte die Kante. Mit **Hinunterklettern** kommst du in 15 Sekunden sicher zurück. Wer einfach über die Kante läuft, stürzt tödlich ab, auch mit Panzer.
-- Das **Thermometer** oben zeigt die Außentemperatur in °C. Sie hängt von Jahreszeit, Tageszeit und Wetter ab. Im Winter brauchen die Bewohner draußen Winterkleidung, im Sommer müssen sie diese ausziehen. Andernfalls kostet sie das draußen alle 180 Sekunden ein Herz. Haus, Iglu oder Höhle unterbrechen die Gefahr. Rüstung allein hält nicht warm.
+- Das **Thermometer** links zeigt die Außentemperatur in °C. Sie hängt von Jahreszeit, Tageszeit und Wetter ab. Im Winter brauchen die Bewohner draußen Winterkleidung, im Sommer müssen sie diese ausziehen. Andernfalls kostet sie das draußen alle 180 Sekunden ein Herz. Haus, Iglu oder Höhle unterbrechen die Gefahr. Rüstung allein hält nicht warm.
 - **Schmiede → Schere** kostet 1 Eisen und dauert 25 Sekunden. Mit **Aufträge → Schaf scheren** holst du 1 Wolle. Die **Werkstatt** verarbeitet 2 Wolle in 2 Minuten zu einem Mantel. Bewohner in der Automatik versorgen auch das Lager mit Mänteln und wechseln selbst die Kleidung. Manuell geht das unter **Aufträge**. Eisenpanzer und Winterkleidung sieht man direkt am Körper, auch wenn beides zusammen getragen wird.
 - **Aufträge → Schlafen** funktioniert ab 20 Uhr. Auch nächtliche Ruhe im Haus oder bei einer Rast zählt. Wer weniger als zwei der zehn Nachtminuten schläft, braucht am nächsten Tag je versäumter Nacht 25 % der ursprünglichen Arbeitszeit zusätzlich. Aus vier Minuten werden erst fünf, dann sechs. Ausreichend Schlaf setzt das Tempo zurück. **Wissen** zeigt das Arbeitstempo. Laufen, Klettern und Kämpfen bleiben gleich schnell.
 - Nachts streifen **bis zu drei Wölfe** durch den Wald der Hauptinsel. Ein Biss kostet ein Herz. Ein Eisenpanzer fängt den Treffer ab und nutzt sich dabei ab. Die Wölfe meiden die Nähe einer brennenden Feuerstelle.
@@ -120,7 +310,7 @@ Später geborene KIs berücksichtigen bereits gemeldete Todesfälle beim Planen 
 - Das Mausrad oder die Tasten **+** und **−** zoomen. Mit gedrückter linker Maustaste ziehst du die Karte. Klicke auf die Zoomzahl unten rechts, um zur Übersicht zurückzukehren. Die Karte lässt sich 48-fach und die Höhle 12-fach vergrößern.
 - Beim Herauszoomen schrumpfen Figuren, Häuser, Tiere, Bäume und Symbole mit der Karte. In der Übersicht trägt nur die ausgewählte Figur ein Namensschild. Eng beieinanderstehende Bewohner lassen sich einzeln anklicken. Auch in der Mine werden Leitern, Fackeln und Erze kleiner.
 - Wähle rechts eine Figur aus. **Folgen** oder **F** hält sie im Bild. Mit den Pfeilen über der Liste kannst du weitere Bewohner auswählen.
-- **Karte** zeigt alle drei Inseln und die Überfahrten. **Mine** öffnet die unterirdischen Ebenen. **Orte** zeigt die Namen der Landschaften. **Haie** blendet die Grenze zum tiefen Meer ein. Ein Klick auf das Wetter wechselt zwischen Sonne, Wolken, Regen und Gewitter. **Ton an** schaltet das Donnergrollen aus.
+- **Mutterinsel** zeigt alle drei Inseln und die Überfahrten. In der Mine und auf dem Globus heißt die Taste **Karte**. **Mine** öffnet die unterirdischen Ebenen. **M** zeigt die Namen der Landschaften. **K** blendet die Grenze zum tiefen Meer ein. Beide Schalter findest du auch unter **?**. Ein Klick auf das Wetter wechselt zwischen Sonne, Wolken, Regen und Gewitter. Gewitter und Blitze laufen ohne Ton.
 - **Wissen** zeigt Empfindungen, Erfahrungen, Rezepte und Familie der ausgewählten Figur. Unter **Chat** siehst du die Gespräche. **Mehr** oder **C** öffnet den laufenden Chat. Scrolle für ältere Gespräche nach oben. **Chronik** zeigt die Ereignisse. Eine fehlende Zutat wird dort angezeigt.
 
 Die Figuren geben einen Wasserfund weiter und können einander um Hilfe bei der Jagd oder um Steine bitten. Der Chat verwendet vorgegebene Sätze passend zum Spielgeschehen. Die Figuren handeln lokal nach programmierten Regeln, ohne GPT oder API-Kosten.
@@ -131,7 +321,7 @@ Wähle rechts eine Figur und klicke auf **Profil**. Dort siehst du Mut, Vorsicht
 
 Sobald jemand auf der Waldinsel anlegt und das Zeltlager meldet, beraten die Erwachsenen im Automatikmodus über einen Angriff. Klicke auf **Inselrat** neben dem Chat oder drücke **C** und wähle **Inselrat**. Der goldene Punkt zeigt neue Beiträge an. Du kannst im Chat pausieren und mit dem Mausrad ältere Beiträge lesen.
 
-Ein Angriff braucht eine Mehrheit und mindestens zwei Freiwillige. Bei einem Nein beraten sie frühestens nach vier Spieltagen erneut, wenn sich die Stimmen oder die Beteiligten ändern. Es gibt keinen festen Angriffstag.
+Ein Angriff braucht eine Mehrheit und mindestens zwei Freiwillige. Bei einer Vertagung beraten sie frühestens nach vier Spieltagen erneut. Entscheidet der KI-Inselrat, das Lager friedlich zu umgehen, bleibt es dabei. Es gibt keinen festen Angriffstag.
 
 Zwei Freiwillige besorgen bei Bedarf Holz und Stein und stellen Waffen her. Beide müssen gegessen und getrunken haben. Sie treffen sich an ihrem gemeinsamen Boot und warten aufeinander. Bei Gewitter, am Abend oder bei weniger als einem Tagesvorrat im Dorf legen sie nicht ab. Du kannst mit **Folgen** eine der beiden Figuren begleiten.
 
@@ -158,7 +348,7 @@ Auch im Automatikmodus können Bewohner in der Nähe Gegenstände finden und mit
 
 ## Bergbau und Licht
 
-**Die vier Symbole oben** zeigen von links nach rechts Kohle, Eisen, Gold und Fackeln im Rucksack der ausgewählten Figur. Wechsle rechts den Bewohner, um seine Bestände zu sehen. Aufgestellte Fackeln und verbrauchte Rohstoffe zählen nicht mit. Halte die Maus über die Leiste, um die Namen einzublenden.
+**Die vier Symbole oben** zeigen von links nach rechts Kohle, Eisen, Gold und Fackeln im Rucksack der ausgewählten Figur. Wechsle rechts den Bewohner, um seine Bestände zu sehen. Aufgestellte Fackeln und verbrauchte Rohstoffe zählen nicht mit. Halte die Maus über die Leiste. Unter dem Inventar siehst du dann, wie viele Fackeln auf der gewählten Ebene stehen. An der Leiter zeigt der Mauszeiger auch an, ob dort eine Fackel brennt.
 
 **Ebenen ansehen.** Klicke auf **Mine** und dann oben links auf **Ebene 1**, **Ebene 2** oder **Ebene 3**. Auch die Tasten **1**, **2** und **3** funktionieren, sogar in der Pause. Damit bewegst du nur die Kamera. **Folgen** bringt dich zur ausgewählten Figur zurück.
 
@@ -171,7 +361,7 @@ Nur gepflanzte Bäume wachsen nach. Abgebaute Felsen, Erzvorkommen und Wandblöc
 3. **Wand** öffnet den nächsten erreichbaren Abschnitt. Mit einem Rechtsklick auf den beleuchteten Rand wählst du eine bestimmte Wand. Ein Steinblock gibt direkt einen Stein. Bei Kohle, Eisen oder Gold legt die Figur eine Ader frei. Das Material bleibt sichtbar liegen, bis es einzeln abgebaut wird. Auch ein neuer Schacht kann Adern freilegen. Etwa drei von tausend Wandblöcken enthalten Gold.
 4. Eine **Feuerstelle** auf der Insel kostet 3 Stein und 1 Kohle. **Fackel bauen** kostet 1 Holz und 1 Kohle. **Aufstellen** verbraucht eine Fackel am Standort der Figur. Stelle sie nahe am Rand des Lichts auf, um weiterzukommen. Auf der Insel geht das über die Werkstatt.
 5. Der Ausgang erhellt bis zu 55 m, jede Fackel bis zu 43 m. Felswände werfen Schatten. Nur beleuchtete Stellen sind sichtbar und als Ziele erreichbar. Fackeln bleiben brennen.
-6. **Tiefer graben** benötigt eine fertige Fackel. Die Figur stellt sie unten automatisch auf. Jeder Schacht bekommt eine Leiter. Mit **Hinab** und **Hinauf** kann die Figur sie beliebig oft nutzen. **Ausgang** führt über die Leitern bis zur Insel.
+6. **Tiefer graben** benötigt eine fertige Fackel. Die Figur stellt sie unten automatisch an der Leiter auf. Auf Ebene 2 und 3 gibt es kein Tageslicht. Auch schwaches Licht auf der Wandkante und dem Standplatz genügt zum Graben. Wenn sich der ganze Felsblock öffnet, kann der hintere Teil im Dunkeln liegen. Mit **Hinab** und **Hinauf** kann die Figur die Leiter beliebig oft nutzen. **Ausgang** führt über die Leitern bis zur Insel.
 
 ### Erzadern beobachten
 
@@ -240,11 +430,11 @@ Eine Ente ergibt zwei Barren roh oder vier gebraten. Eine Kuh ergibt 10 Barren r
 
 ## Bau und Nachwuchs
 
-Ein Baum liefert 4 bis 7 Holz. Ein Felsen enthält 6 bis 10 Steine, die einzeln abgebaut werden. Ein erschöpftes Vorkommen bleibt leer. Schafe lassen sich alle zwei Tage scheren. Faden aus einer Wolle dauert 4 Minuten. Werkholz aus einem Holz dauert 7 Minuten. Für einen Bogen werden ein Faden und ein Werkholz verarbeitet, für eine Angel ein Faden und ein gewöhnliches Holz. Ein Boot kostet 30 Holz, ein Meter Zaun 2 Holz. Die Werkstatt zeigt weitere vorläufige Preise und Zeiten.
+Ein Baum liefert 4 bis 7 Holz. Ein Felsen enthält 6 bis 10 Steine, die einzeln abgebaut werden. Ein erschöpftes Vorkommen bleibt leer. Schafe lassen sich alle zwei Tage scheren. Aus einer Wolle entstehen in 4 Minuten 1.000 Fäden. Werkholz aus einem Holz dauert 7 Minuten. Für einen Bogen werden ein Faden und ein Werkholz verarbeitet, für eine Angel ein Faden und ein gewöhnliches Holz. Ein kleines Boot kostet 30 Holz, ein Meter Zaun 2 Holz. Die Werkstatt zeigt weitere vorläufige Preise und Zeiten.
 
 Ein Haus kostet 20 Holz, 30 Stein und 2 Schilf. Die Baustelle wird nach fünf vollen Tageszyklen zum Wohnhaus. Der Bau läuft weiter, während die Figuren anderen Aufgaben nachgehen. Sie können Türen öffnen und schließen. Nachts und bei Regen schließen sie gewöhnlich die Tür.
 
-Zwei erwachsene Figuren mit Familienwunsch können nachts im selben Haus Nachwuchs bekommen, wenn sie satt sind, getrunken haben und für alle einschließlich des Kindes zwei Tagesrationen eingelagert sind. Der Wunsch wächst über acht Tage. Kinder werden nach 18 Spieltagen erwachsen. Pro Haus gibt es vier Wohnplätze. Die Automatik baut bis zu sechs Häuser. Auch Kühe und Schafe bekommen Nachwuchs, solange jeweils mindestens zwei erwachsene Tiere übrig sind. Als Obergrenzen gelten 15 Kühe und 12 Schafe. Ein großes Dorf kann mehr verbrauchen, als die Jagd hergibt.
+Zwei erwachsene Figuren mit Familienwunsch können sich nachts im selben Haus besuchen und Nachwuchs bekommen, wenn sie satt sind, getrunken haben und für alle einschließlich des Kindes zwei Tagesrationen eingelagert sind. Der Wunsch wächst über acht Tage. Kinder werden nach 18 Spieltagen erwachsen. Pro Haus gibt es einen Wohnplatz. Für Nachwuchs muss ein weiteres bezugsfertiges Haus frei sein. Auch Kühe und Schafe bekommen Nachwuchs, solange jeweils mindestens zwei erwachsene Tiere übrig sind. Als Obergrenzen gelten 15 Kühe und 12 Schafe. Ein großes Dorf kann mehr verbrauchen, als die Jagd hergibt.
 
 ## Dorf & Feld
 
@@ -259,7 +449,7 @@ Unter **Dorf & Feld** siehst du die Rohstoffe einer Figur und kannst ihr einen B
 ### Vom Saatgut zum Brot
 
 1. Hole mit dem Boot Weizensamen aus dem Zeltlager. Auf der Hauptinsel brauchst du eine Hacke oder Eisenhacke. **Weizen säen** verarbeitet in 20 Sekunden 50 Samen auf einem Quadratmeter Wiese oder Grasland.
-2. **Ernten** ist ab Tag 160 des Folgejahres möglich. Das gilt für Aussaat im Frühling, Sommer und Herbst. Beim Heranzoomen siehst du, wie lange es noch dauert.
+2. **Ernten** ist ab Tag 160 des Folgejahres möglich. Das gilt für Aussaat im Frühling, Sommer und Herbst. Beim Heranzoomen siehst du, wie lange es noch dauert. Pro Feld erhältst du eine Portion Weizen und 500 Weizensamen, also die zehnfache Saatmenge.
 3. Baue aus zwei Steinen eine **Mühle**. **Mahlen** macht aus der Ernte eines Quadratmeters eine Portion Mehl.
 4. **Wasser holen** füllt eine Portion am Bach oder Brunnen ab. **Brot backen** verbraucht eine Portion Mehl und eine Portion Wasser. Das fertige Brot bringt zwei Barren in den gemeinsamen Vorrat. Dafür muss eine Kiste oder ein bewohnbares Haus vorhanden sein.
 
@@ -269,6 +459,7 @@ Auf einem anderen PC brauchst du Python ab Version 3.10, pygame-ce und NumPy. Ge
 
 - `regeln.py` enthält Tageszeiten, Kalender, Nahrung, Wasser und Herzen.
 - `charakter.py` beschreibt die Persönlichkeiten. `inselrat.py` steuert Diskussion, Abstimmung, Vorbereitung und gemeinsamen Angriff.
+- `expedition.py` plant die gemeinsame Reise. `naeherei.py` regelt die Stoffherstellung, `fernreise.py` die Überfahrt und `schiffgrafik.py` zeichnet Schiff, Werft und Nähmaschine.
 - `insel.py`, `waldinsel.py` und `hoehle.py` beschreiben die Grundkarten in Metern. `bergbau.py` berechnet Gänge, Erze, Licht und Wege. `minenarbeit.py` regelt die Aufträge unter Tage.
 - `natur.py` steuert Überfahrten, Pflanzen und Brände. `ausruestung.py` enthält Eisenrezepte und Haltbarkeit.
 - `reiten.py` regelt das Reiten, `reitgrafik.py` zeichnet Pferde und Reiter. `sandinsel.py` und `sandgrafik.py` beschreiben die neue Insel. `orbit.py` zeigt die Erde und den Sternenhimmel.

@@ -32,26 +32,31 @@ IRON = {
 }
 
 
+def held(p, name):
+    """Nur die am Körper getragenen Exemplare zählen."""
+    return max(0,p.bag[name] - getattr(p,"staged",{}).get(name,0) - getattr(p,"freight",{}).get(name,0))
+
+
 def best(p, name: str | None) -> str | None:
     """Zum Basiswerkzeug die Eisenvariante wählen, sofern vorhanden."""
     if name not in DURABILITY:
         return None
     eisen = "Eisen" + name.removeprefix("Stein").lower()
-    if eisen in IRON and p.bag[eisen] > 0:
+    if eisen in IRON and held(p,eisen) > 0:
         return eisen
-    return name if p.bag[name] > 0 else None
+    return name if held(p,name) > 0 else None
 
 
 def left(p, name: str | None) -> int:
     """Übrige Einsätze des gerade benutzten Exemplars, ohne Ersatzgeräte."""
-    if name not in DURABILITY or p.bag[name] <= 0:
+    if name not in DURABILITY or held(p,name) <= 0:
         return 0
     return max(0, DURABILITY[name] - p.wear[name])
 
 
 def use(p, name: str | None) -> bool:
     """Genau einen Einsatz verbuchen. True bedeutet, dass ein Exemplar zerbrach."""
-    if name not in DURABILITY or p.bag[name] <= 0:
+    if name not in DURABILITY or held(p,name) <= 0:
         return False
     p.wear[name] += 1
     if p.wear[name] < DURABILITY[name]:

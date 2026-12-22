@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 import math
 
 import waldinsel
-from ausruestung import best, use
+from ausruestung import best, held, use
+from inventar16 import inventory, pay
 from insel import terrain, water
 from regeln import calendar, DAY
 from reiten import hit_mount
@@ -65,7 +66,7 @@ class Nature:
         if p.horse:
             hit_mount(self,p)
             return True
-        if p.bag["Eisenpanzer"]:
+        if held(p,"Eisenpanzer"):
             self.log(p.name+" ist durch den Panzer geschützt.")
             self.wear_out(p,"Eisenpanzer")
             return True
@@ -139,11 +140,10 @@ class Nature:
             not n.depleted and not n.cave and math.dist(n.pos,p.pos)<12 for n in nodes)
 
     def plant(self,p):
-        if not p.bag["Samen"] or not self.can_plant(p):
+        if not self.can_plant(p) or not pay(self,p,{"Samen":1}):
             self.log("Hier ist kein Platz zum Pflanzen.")
             return
         nodes=self.forest_nodes if p.forest else self.nodes
-        p.bag["Samen"]-=1
         sapling=Node(p.pos,"sapling",.85,matures=mature_time(self.time))
         # Beim Nachpflanzen entfällt auch der spätere Kartenwechsel für den Stumpf.
         keep=[]
@@ -169,7 +169,7 @@ class Nature:
         elif action=="Pflanzen":
             if self.date[3]=="Winter":
                 return fail("Der Winterboden ist gefroren.")
-            if not p.bag["Samen"]:
+            if not inventory(self,p)["Samen"]:
                 return fail("Fälle zuerst einen Baum für Samen.")
             if not self.can_plant(p):
                 return fail("Braucht freien Boden oder einen Stumpf.")

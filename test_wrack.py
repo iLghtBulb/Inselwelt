@@ -84,7 +84,7 @@ class SalvageTests(unittest.TestCase):
         p.pos=EAST[0]
         boat=moor(w,p,EAST)
         self.assertTrue(w.command(p,"Wrack"))
-        w.advance(350)
+        w.advance(35)
         self.assertIs(boat.driver,p)
         self.assertEqual(boat.pos,p.pos)
         self.assertNotEqual(w.free_berth(),EAST)
@@ -128,7 +128,10 @@ class SalvageTests(unittest.TestCase):
     def test_keine_fremde_ladung_bei_zweitem_sturm(self):
         w,p=self.w,self.p
         w.command(p,"Wrack")
-        w.advance(165)
+        for _ in range(165):
+            w.advance(1)
+            if p.work:
+                break
         old=w.wreck
         self.assertTrue(p.work)
         shipwreck(w)
@@ -141,7 +144,7 @@ class SalvageTests(unittest.TestCase):
     def test_manuell_eingreifen_und_erneut_ansteuern(self):
         w,p=self.w,self.p
         w.command(p,"Wrack")
-        w.advance(70)
+        w.advance(8)
         self.assertTrue(w.command(p,"Ziel",p.pos))
         self.assertIsNone(w.salvager())
         self.assertTrue(w.command(p,"Wrack"))
@@ -172,7 +175,6 @@ class SalvageTests(unittest.TestCase):
     def test_pause_beim_ersten_donner_auch_im_zeitraffer(self):
         g=self.game()
         w=g.world
-        g.audible=False
         g.action(6000)
         self.assertFalse(g.pause_on_wreck)
         g.action("Dorfleben")

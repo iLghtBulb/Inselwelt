@@ -437,7 +437,7 @@ class UeberfahrtTests(Spielwelt):
         moor(w,p)
         self.assertFalse(w.command(p, "Heimfahrt"))
         self.assertTrue(w.command(p, "Waldinsel"))
-        w.advance(16)
+        w.advance(4)
         self.assertTrue(p.aboard)
         self.assertFalse(p.swimming)
         self.assertFalse(w.command(p, "Ziel", LANDING))
@@ -445,7 +445,7 @@ class UeberfahrtTests(Spielwelt):
         strecke = math.dist(LANDING, global_pos(DOCK, True))
         self.assertEqual(strecke, 531)
         # Der Weg über den Steg braucht zusätzliche Zeit vor und nach der Überfahrt.
-        w.advance(148)
+        w.advance(11)
         self.assertEqual(p.pos, p.boat.pos)
         self.assertTrue(p.aboard)
         w.advance(35)

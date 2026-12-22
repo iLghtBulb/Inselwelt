@@ -3,7 +3,7 @@ import math
 import unittest
 
 import waldinsel
-from regeln import DAY, LAND_SPEED
+from regeln import DAY, GUARD_SPEED
 from simulation import World
 
 
@@ -20,7 +20,7 @@ class BarbarenTests(unittest.TestCase):
             vorher=[g.pos for g in w.guards]
             w.advance(1)
             for g,start in zip(w.guards,vorher):
-                self.assertLessEqual(math.dist(start,g.pos),LAND_SPEED+1e-8)
+                self.assertLessEqual(math.dist(start,g.pos),GUARD_SPEED+1e-8)
                 self.assertTrue(waldinsel.land(*g.pos))
                 if g.job=="Patrouille" and g.pos!=start:
                     unterwegs.add(g)

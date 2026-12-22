@@ -38,7 +38,7 @@ class FundeTests(unittest.TestCase):
         self.assertEqual(body.cargo,"Schaf")
         q.pos=p.pos[0]+12,p.pos[1]
         self.assertTrue(w.command(q,"Durchsuchen",body))
-        w.advance(6)
+        w.advance(1)
         self.assertEqual(q.pos,body.pos)
         self.assertFalse(q.bag)
         self.assertEqual(q.work,4)
@@ -53,6 +53,8 @@ class FundeTests(unittest.TestCase):
 
     def test_verschleiss_bei_mehrmaliger_uebergabe(self):
         w,p,q,r=self.w,self.a,self.b,self.c
+        # Der Rucksack für die Ersatzgeräte wird mit den Werkzeugen weitergegeben.
+        q.bag["Rucksack"]=1
         for who,wear in ((p,2),(q,5),(r,3)):
             who.pos=p.pos
             who.bag["Spitzhacke"]=1
@@ -62,6 +64,7 @@ class FundeTests(unittest.TestCase):
         self.assertEqual(left(q,"Spitzhacke"),1)
         w.death(q,"Test")
         w.take_items(r,w.bodies[1])
+        self.assertEqual(r.bag["Rucksack"],1)
         self.assertEqual(r.bag["Spitzhacke"],3)
         self.assertEqual(left(r,"Spitzhacke"),3)
         for _ in range(7):
@@ -191,7 +194,7 @@ class FundeTests(unittest.TestCase):
         self.assertNotIn("Boot",q.bag)
         self.assertEqual(len(w.boats),2)
         self.assertEqual(self.chats(),vorher)
-        w.advance(45)
+        w.advance(6)
         self.assertIn(q.task,("Auf See","Einsteigen"))
 
     def test_auf_see_bleibt_der_fund_an_der_richtigen_position(self):

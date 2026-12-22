@@ -1,6 +1,6 @@
-"""Ein Boot hat zwei Plätze. Nur die Person am Steuer bewegt es."""
+"""Boote mit zwei und große Schiffe mit hundert Plätzen, jeweils inklusive Steuer."""
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 import heapq
 import math
@@ -8,18 +8,23 @@ import math
 import sandinsel
 import waldinsel
 import wege
+from festland import KAP
 from insel import LAKES, terrain, water
 from natur import LANDING, OFFSET, OFFSHORE, WEST, global_pos
 from riffweg import BEACH, ROUTE, collision
 from werkstatt import RECIPES
+from inventar16 import inventory
+from fracht import Cargo
 
+SHIP_CLEARANCE=50
+SHIP_CAPACITY=100
 # Der erste Punkt liegt trocken, der zweite im flachen Meer.
 EAST=(LANDING,(1010,0))
 WEST_DOCK=(waldinsel.DOCK,(-345,0))
 COVE=(BEACH,(-700,684))
 BOARDING=("Zur Küste","Einsteigen")
 LANDING_TASKS=("Aussteigen","An Land")
-PILOT_TASKS=("Auf See","Anlegen","Heim zum Steg")
+PILOT_TASKS=("Auf See","Anlegen","Heim zum Steg","Fernfahrt")
 
 
 @dataclass(eq=False)
@@ -35,10 +40,31 @@ class Boat:
     pending: object = None
     origin: tuple | None = None
     visitors: tuple = ()
+    voyage: object = None
+    large: bool = False
+    cargo: Cargo = field(default_factory=Cargo)
+    extra_passengers: tuple = ()
+
+    @property
+    def capacity(self):
+        return SHIP_CAPACITY if self.large else 2
+
+    @property
+    def passengers(self):
+        # Der erste Mitfahrer bleibt auch bei größeren Gruppen auf Deck sichtbar.
+        return ((self.passenger,) if self.passenger else ())+self.extra_passengers
 
     @property
     def occupants(self):
-        return tuple(p for p in (self.driver,self.passenger) if p is not None)
+        return ((self.driver,) if self.driver else ())+self.passengers
+
+    def seat(self,people):
+        """Die erste Person steuert. Beim Aussteigen rückt die nächste nach."""
+        if len(people)>self.capacity:
+            raise ValueError("Zu viele Personen für dieses Schiff.")
+        self.driver=people[0] if people else None
+        self.passenger=people[1] if len(people)>1 else None
+        self.extra_passengers=tuple(people[2:])
 
     @property
     def at_shore(self):
@@ -49,7 +75,7 @@ class Boat:
         return self.bank() is not None
 
     def bank(self):
-        if self.shore and math.dist(self.shore,self.pos)<31:
+        if self.shore and math.dist(self.shore,self.pos)<(48 if self.large else 31):
             return self.shore
         return waterfront(self.pos,self.forest)
 
@@ -143,6 +169,9 @@ def sea_path(a,b):
 def waterfront(point,forest):
     """Zum Aussteigen muss das Ufer zu Fuß erreichbar sein."""
     x,y=point
+    # Nur die Fernfahrt hat eine Anlegestelle in Fjordland.
+    if not forest and x<KAP+30:
+        return None
     for radius in range(2,30,2):
         for i in range(24):
             a=math.tau*i/24
@@ -153,6 +182,11 @@ def waterfront(point,forest):
 
 
 class Boats:
+    def yard_reserved(self,at):
+        """Auch während des Baus und der Fernfahrt den Liegeplatz freihalten."""
+        site=self.werft.site
+        return site is not None and math.dist(site[1],at)<SHIP_CLEARANCE
+
     def on_sand(self,p):
         return not (p.forest or p.cave or p.boat) and sandinsel.land(*p.pos)
 
@@ -207,6 +241,8 @@ class Boats:
             if returning and returning.origin:
                 slots=(returning.origin,*slots)
         for shore,at in slots:
+            if not forest and self.yard_reserved(at):
+                continue
             if not forest and shore==BEACH and not cove and not returning:
                 continue
             if any(b.forest==forest and math.dist(b.pos,at)<33 for b in self.boats):
@@ -232,6 +268,9 @@ class Boats:
                 and isinstance(q.target,Trip) and q.target.boat is boat and q.needs.alive]
 
     def seat_available(self,p,b,mode=None,manual=False):
+        # Am fernen Kap ist das Boot für die Rückfahrt seiner Reisenden reserviert.
+        if b.voyage or (b.large and mode not in (None,"Steuer")):
+            return False
         drifting=not b.driver and not b.shore and not p.forest and open_water(p.pos) and math.dist(b.pos,p.pos)<3
         if b.forest!=p.forest or not (b.at_shore or drifting):
             return False
@@ -245,7 +284,7 @@ class Boats:
             if b.forest and p not in b.visitors and any(q.needs.alive and q.forest for q in b.visitors):
                 return False
         reserved=self.boarding(b,p)
-        if len(b.occupants)+len(reserved)>=2:
+        if p.aboard or len(b.occupants)+len(reserved)>=b.capacity:
             return False
         if b.driver and not b.pending and mode!="Steuer":
             return False
@@ -255,9 +294,9 @@ class Boats:
 
     def boat_for(self,p,shared=False,allow_lake=False,mode=None):
         if p.boat:
-            return p.boat if allow_lake or not p.boat.lake else None
+            return p.boat if not p.boat.large and (allow_lake or not p.boat.lake) else None
         def free(b):
-            return (allow_lake or not b.lake) and self.seat_available(p,b,mode,shared)
+            return not b.large and (allow_lake or not b.lake) and self.seat_available(p,b,mode,shared)
         return min((b for b in self.boats if free(b)),
                    key=lambda b:(p not in b.visitors,b.owner!=p.name,math.dist(p.pos,b.pos)),default=None)
 
@@ -267,7 +306,7 @@ class Boats:
     def boat_expected(self):
         """Für eine ausgeliehene oder begonnene Fähre kein Ersatzboot bauen."""
         return (any(q.task=="Boot" and not q.forest for q in self.people) or
-                any(not b.lake and (b.driver or b.origin and any(q.needs.alive for q in b.visitors)
+                any(not b.large and not b.voyage and not b.lake and (b.driver or b.origin and any(q.needs.alive for q in b.visitors)
                     or not b.forest and b.shore and not sandinsel.land(*b.shore)) for b in self.boats))
 
     def build_boat(self,p,auto,fail):
@@ -275,7 +314,7 @@ class Boats:
         price=RECIPES["Boot"].cost
         if p.cave or p.summit or p.aboard:
             return fail("Zum Bootsbau an Land gehen.")
-        if p.bag["Holz"]<price["Holz"]:
+        if inventory(self,p)["Holz"]<price["Holz"]:
             return fail("Ein Boot braucht 30 Holz.")
         if self.on_sand(p):
             site=self.sand_berth(p)
@@ -320,6 +359,8 @@ class Boats:
         boat=boat or self.boat_for(p,shared=not auto,allow_lake=mode=="Steuer",mode=mode)
         if not boat or boat not in self.boats or boat.forest!=p.forest:
             return fail("Am Ufer fehlt ein Boot. Baue eins aus 30 Holz.")
+        if boat.large and mode!="Steuer":
+            return fail("Das große Schiff fährt nur nach Fjordland.")
         trip=Trip(boat,mode,payload)
         if p.boat:
             if boat is not p.boat or mode=="Steuer":
@@ -344,10 +385,10 @@ class Boats:
         if not b:
             return
         p.boat=None
-        if b.passenger is p:
-            b.passenger=None
+        steering=b.driver is p
+        b.seat(tuple(q for q in b.occupants if q is not p))
+        if not steering:
             return
-        b.driver,b.passenger=b.passenger,None
         if b.driver:
             # Beim Aussteigen am Ufer oder beim Tod bleibt das Boot am selben Ort.
             q=b.driver
@@ -357,9 +398,16 @@ class Boats:
                 q.work=p.work
             else:
                 q.go("Am Steuer")
+            for other in b.passengers:
+                other.job="Fährt mit "+q.name
         else:
             b.pending=None
             b.shore=shore or waterfront(b.pos,b.forest)
+            if b.voyage and not p.needs.alive:
+                # Ohne Besatzung auf See beansprucht das Boot keinen Hafen mehr.
+                b.cargo.food+=b.voyage.food
+                b.voyage=b.origin=None
+                b.visitors=()
 
     def land_party(self,p,shore,crossed=False):
         b=p.boat
@@ -389,8 +437,7 @@ class Boats:
         b=p.boat
         if b and b.driver is p:
             b.pos,b.forest,b.facing_left=p.pos,p.forest,p.facing_left
-            if b.passenger:
-                q=b.passenger
+            for q in b.passengers:
                 q.pos,q.forest,q.facing_left=b.pos,b.forest,b.facing_left
 
     def ready_to_depart(self,p):
@@ -411,15 +458,14 @@ class Boats:
                 p.go("Boot ist nicht mehr frei")
                 return
             p.boat=b
-            if b.driver:
-                b.passenger=p
+            b.seat((*b.occupants,p))
+            if b.driver is not p:
                 p.go("Fährt mit "+b.driver.name,task="Mitfahrt")
                 if trip.mode in ("Waldinsel","Heimfahrt","Sandinsel","Zur Hauptinsel"):
                     p.after_sailing=trip.payload
                 self.sync_boat(b.driver)
             else:
                 b.home=b.pos
-                b.driver=p
                 b.pending=trip
                 p.go("Wartet an Bord",task="Wartet an Bord")
             self.ready_to_depart(b.driver)

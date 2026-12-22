@@ -151,6 +151,7 @@ class KartenTests(unittest.TestCase):
         button("Befehl Absteigen")
         self.assertIsNone(p.horse)
         self.assertTrue(horse.saddled)
+        button("Charakter")
         button("Aufträge")
         for action in ("Befehl Aufsteigen","Befehl Sattel","Befehl Pferd","Befehl Wolf"):
             rect=next(r for r,key in g.buttons if key==action)

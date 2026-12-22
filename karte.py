@@ -8,6 +8,11 @@ import pygame as pg
 
 import hoehle
 import orbit
+import festland
+from fernreise import HOLZ, STOFF
+import schiffgrafik
+from ausruestung import held
+from inventargrafik import draw_ground
 from reitgrafik import goods, horse, mount, ridden
 from friedhofgrafik import draw_cemeteries
 from wege import BUILDINGS, GRAVE, HOUSE, TENT, TREE
@@ -16,6 +21,7 @@ import waldinsel
 from felsgrafik import draw_ledges
 from riff import draw_reef
 from sandgrafik import draw_sand
+from pfadgrafik import TrailLayer
 from riffweg import contains as on_reef
 from schiffbruch import SALVAGE
 from klettern import ROCK, CLIFF, climb_position
@@ -83,6 +89,11 @@ def sprite(name, width=0, flip=False):
         return goods(name)
     if name=="horse":
         return horse()
+    if name in ("knarr","sewing","cloth") or name.startswith("shipyard"):
+        return schiffgrafik.art(name)
+    if name in ("corn","kettle","bison","goat","bear","bird","cactus"):
+        from fjordgrafik import art
+        return art(name)
     return pg.image.load(ASSETS / (name + ".png")).convert_alpha()
 
 
@@ -97,7 +108,7 @@ def _dressed(name, width, frame, armor, warm):
 
 
 def dressed(p, width, frame=0):
-    return _dressed(p.sprite, width, frame, bool(p.bag["Eisenpanzer"]), p.warm)
+    return _dressed(p.sprite, width, frame, bool(held(p,"Eisenpanzer")), p.warm)
 
 
 def icon(screen, name, center, width, left=False):
@@ -315,7 +326,7 @@ class Map:
         self.zoom = 1.0
         self._transition = None
         self.globe = orbit.Globe()
-        self.focus = pg.Vector2(540,0)
+        self.focus = pg.Vector2(orbit.HOME_X,0)
         self.bounds = pg.Rect(0, 0, 970, 760)
         self.cave = False
         self.forest = False
@@ -326,13 +337,16 @@ class Map:
         self.attack=None
         self.attack_time=0
         self.layers = {}
+        self.trail_layer = TrailLayer()
         self.pick_points = []
         self.person_boxes = []
         self.body_boxes = []
         self.grave_boxes = []
         self.boat_boxes = []
+        self.ship_masks = {}
         self.guard_boxes = []
         self.house_boxes = []
+        self.menu_boxes = []
         self.wolf_boxes = []
         self.horse_boxes = []
         self._scene = []
@@ -341,16 +355,22 @@ class Map:
         self.ladders = []
         self.ore_boxes = []
         rng = random.Random(305)
-        self.swells = [(rng.random(), rng.random(), rng.random() * 6.28, rng.randint(5, 14)) for _ in range(310)]
+        self.swells = [(rng.random(), rng.random(), rng.random() * 6.28, rng.randint(5, 14)) for _ in range(175)]
         self.clouds = [(rng.uniform(-1, 1), rng.uniform(0, 1), rng.randrange(60, 130)) for _ in range(9)]
         self.show_places = False
         self.show_risk = False
+        self.show_ground = False
+
+    @property
+    def base_scale(self):
+        # Bei 1× bleiben Riff und Sandinsel frei von den Kartenleisten.
+        return min(self.bounds.width/3930,self.bounds.height/2870)
 
     @property
     def scale(self):
         if self.cave:
             return min(self.bounds.size)*self.zoom/388
-        return min(self.bounds.width/3630,self.bounds.height/2390)*self.zoom
+        return self.base_scale*self.display_zoom
 
     @property
     def icon_scale(self):
@@ -379,11 +399,27 @@ class Map:
     def grave_at(self,point):
         return next((grave for rect,grave in reversed(self.grave_boxes) if rect.collidepoint(point)),None)
 
+    def menu_at(self,point):
+        """Treffer am gezeichneten Objekt, unabhängig von Zoom und Kartenausschnitt."""
+        for rect,boat in reversed(self.boat_boxes):
+            if boat.large and rect.collidepoint(point):
+                mask=self.ship_masks.get(boat)
+                if mask is None or mask.get_at((point[0]-rect.x,point[1]-rect.y)):
+                    return "Schiff"
+        for rect,cmd in reversed(self.menu_boxes):
+            if rect.collidepoint(point):
+                return cmd
+
     def boat_at(self,point):
         crew=self.person_at(point)
         if crew and crew.boat:
             return crew.boat
-        return next((boat for rect,boat in reversed(self.boat_boxes) if rect.collidepoint(point)),None)
+        for rect,boat in reversed(self.boat_boxes):
+            if rect.collidepoint(point):
+                mask=self.ship_masks.get(boat)
+                if mask is None or mask.get_at((int(point[0])-rect.x,int(point[1])-rect.y)):
+                    return boat
+        return None
 
     def guard_at(self,point):
         return next((guard for rect,guard in reversed(self.guard_boxes) if rect.collidepoint(point)),None)
@@ -437,7 +473,7 @@ class Map:
         self.globe = orbit.Globe()
         self._orbit_key=None
         self._orbit_image=None
-        self.focus.update(0 if self.cave else 540, 0)
+        self.focus.update(0 if self.cave else orbit.HOME_X, 0)
 
     @property
     def orbit(self):
@@ -448,50 +484,96 @@ class Map:
         if not self.orbit or not self._transition or self._transition[1]!=self.zoom:
             return self.zoom
         start,target,elapsed=self._transition
-        duration=.10+.14*abs(math.log(target/start))
+        duration=.10+min(.81,.14*abs(math.log(target/start)))
         return start*(target/start)**orbit.blend(0,duration,elapsed)
 
     def advance_zoom(self,dt):
         if self._transition:
+            previous=self.display_zoom
             start,target,elapsed=self._transition
             self._transition=(start,target,elapsed+dt)
             if not self.orbit or math.isclose(self.display_zoom,target):
                 self._transition=None
+            if self.orbit:
+                orbit.zoom_center(self,previous,self.display_zoom,self._pivot)
+                self.sync_focus()
+
+    def sync_focus(self):
+        self.focus.update(orbit.HOME_X+self.globe.lon*orbit.WORLD_RADIUS,
+                          -self.globe.lat*orbit.WORLD_RADIUS)
+
+    @property
+    def open_sea(self):
+        return (not self.cave and
+                (abs(self.focus.x-orbit.HOME_X)>2800+self.bounds.w/(2*self.scale)
+                 or abs(self.focus.y)>1600+self.bounds.h/(2*self.scale)))
+
+    def coordinates(self,point):
+        lon=math.degrees((point[0]-orbit.HOME_X)/orbit.WORLD_RADIUS)
+        lat=math.degrees(-point[1]/orbit.WORLD_RADIUS)
+        if abs(lat)>90:
+            lat=math.copysign(180-abs(lat),lat)
+            lon=math.remainder(lon+180,360)
+        coords=f"{abs(lat):.3f}° {'N' if lat>=0 else 'S'}   {abs(lon):.3f}° {'O' if lon>=0 else 'W'}"
+        return coords.replace(".",",")
+
+    def ocean_label(self):
+        bio=festland.biome(*self.focus)
+        name="Fjordland · "+festland.NAMEN[bio] if bio else "Ozean"
+        return name+" · "+self.coordinates(self.focus)+" · Pos1 zu den Inseln"
+
+    def pan(self,dx,dy):
+        """Kamera um Bildschirmpixel verschieben, unabhängig von der Spielzeit."""
+        if self.orbit:
+            self.globe.target=self.globe.flight=self.globe.grab=None
+            self.globe.quality_delay=.14
+            self.globe.shift(dx,dy,orbit.radius(self),self.display_zoom>=orbit.FLAT_ZOOM)
+            self.sync_focus()
+        else:
+            self.focus+=pg.Vector2(dx,dy)/self.scale
+            self.clamp()
 
     def zoom_at(self, factor, mouse):
-        if not self.cave:
-            target=orbit.zoom_step(self.zoom,factor)
-            if target<1:
-                if target!=self.zoom:
-                    if not self.orbit:
-                        self.globe=orbit.Globe()
-                        self._orbit_key=None
-                    elif target>.025:
-                        self.globe.aim()
-                    elif self.globe.target:
-                        self.globe.target=self.globe.flight=None
-                    self.globe.grab=None
-                    self._transition=(min(1,self.display_zoom),target,0.)
-                    self.zoom=target
-                self.focus.update(540,0)
-                return
-            if self.orbit:
+        if self.cave:
+            fixed=self.meters(mouse)
+            self.zoom=min(12.,max(1.,self.zoom*factor))
+            self.focus+=pg.Vector2(fixed)-self.meters(mouse)
+            if self.zoom==1:
                 self.home()
-                if target<=1.25:
-                    return
-                mouse=self.bounds.center
-            factor=target/self.zoom
-        fixed = self.meters(mouse)
-        self.zoom = min(12.0 if self.cave else 48.0, max(1.0, self.zoom * factor))
-        self.focus += pg.Vector2(fixed) - self.meters(mouse)
-        if self.zoom <= 1.001:
-            self.home()
-        self.clamp()
+            self.clamp()
+            return
+        target=orbit.zoom_step(self.zoom,factor)
+        if target==self.zoom:
+            return
+        start=self.display_zoom
+        if self.orbit and math.dist(mouse,self.bounds.center)>=orbit.radius(self):
+            mouse=self.bounds.center
+        if not self.orbit:
+            self.globe.lon=(self.focus.x-orbit.HOME_X)/orbit.WORLD_RADIUS
+            self.globe.lat=-self.focus.y/orbit.WORLD_RADIUS
+        elif 1<=target<=1.25:
+            target=1.
+        self.globe.target=self.globe.flight=self.globe.grab=None
+        self._transition=None
+        self.zoom=target
+        if self.orbit:
+            self._pivot=tuple(mouse)
+            self._transition=(min(1.,start),target,0.)
+        else:
+            self.globe.menu=False
+            self._orbit_key=self._orbit_image=None
+        orbit.zoom_center(self,start,self.display_zoom,mouse)
+        self.sync_focus()
 
     def clamp(self):
-        edge=hoehle.EDGE if self.cave else 1250
-        self.focus.x=min(edge if self.cave else OFFSET+600,max(-edge,self.focus.x))
-        self.focus.y=min(edge,max(-edge,self.focus.y))
+        if self.cave:
+            edge=hoehle.EDGE
+            self.focus.x=min(edge,max(-edge,self.focus.x))
+            self.focus.y=min(edge,max(-edge,self.focus.y))
+        else:
+            circumference=math.tau*orbit.WORLD_RADIUS
+            self.focus.x=orbit.HOME_X+math.remainder(self.focus.x-orbit.HOME_X,circumference)
+            self.focus.y=math.remainder(self.focus.y,circumference)
 
     def look_below(self, depth=0, pos=None):
         self.cave=True
@@ -643,6 +725,7 @@ class Map:
             self.lamp(screen,pt,t,True)
         self.deposits(screen,world)
         self.remains(screen,world)
+        draw_ground(screen,self,world)
         self.figures(screen,world,t,chosen)
         # Schacht und Rückweg können am gleichen Punkt liegen. Beide bleiben anklickbar.
         size=max(10,round(3.9*unit))
@@ -664,6 +747,21 @@ class Map:
             pg.draw.rect(screen,"#fcbf65",rect,2)
             icon(screen,"pick",rect.center,round(3*unit))
 
+    def _bodenobjekte(self,world,origin):
+        """Freizuhaltende Flächen im sichtbaren Kartenausschnitt."""
+        if self.cave or self.forest:
+            return []
+        rects=[]
+        for pt,width in ((world.fire_pos,74 if world.oven else 54),
+                         (world.cookfire,54),(world.chest_pos,48),(world.forge,96)):
+            if pt is not None:
+                x,y=pg.Vector2(self.pixel(pt))-origin
+                size=max(6,round(width*self.icon_scale))
+                box=pg.Rect(0,0,size,size)
+                box.midbottom=(x,y+size//4)
+                rects.append(box)
+        return rects
+
     def draw_base(self, screen, world):
         """Beim Zoomen wird nur der sichtbare Kartenausschnitt vergrößert."""
         season = 'underground' if self.cave else SEASONS[world.date[3]]
@@ -671,7 +769,8 @@ class Map:
         texture="forest_"+season if self.forest else season
         floor = world.mine.floors[self.depth] if self.cave else None
         key = (self.bounds.size, self.pixel((0, 0)), self.zoom, texture, world.revision,
-               (floor, floor.revision) if floor else None)
+               (floor, floor.revision) if floor else None,
+               world.fire_pos,world.cookfire,world.oven,world.chest_pos,world.forge)
         cache=self.layers.get(self.forest)
         if not cache or key!=cache[0]:
             area = self.bounds
@@ -691,6 +790,7 @@ class Map:
                 if part.width and part.height:
                     layer.blit(pg.transform.scale(image.subsurface(part), visible.size), visible)
             foreground=[]
+            details=[]
             pieces = [] if self.cave or self.forest else world.decor.copy()
             if not self.cave and not self.forest:
                 pieces.extend((*pt,"reeds",1.02) for pt in world.reeds)
@@ -704,6 +804,10 @@ class Map:
                 if node.cave==self.cave and (not node.depleted or node.stump_until>world.time):
                     pieces.append((*node.pos, "stump" if node.depleted else node.name, node.factor))
             unit=self.icon_scale
+            frei=self._bodenobjekte(world,origin)
+            staemme=[]
+            buesche=[]
+            reste=[]
             for x,y,name,factor in sorted(pieces,key=lambda pt:pt[1]):
                 point = pg.Vector2(self.pixel((x, y))) - origin
                 if name.startswith("tree") and season!="spring":
@@ -718,21 +822,72 @@ class Map:
                 rect.midbottom=point
                 if not rect.colliderect(layer.get_rect()):
                     continue
+                if name=="stump":
+                    reste.append((base,rect))
+                    continue
+                if not self.cave and name in ("bush","berries","rock"):
+                    buesche.append((base,rect))
+                    continue
                 surface=pg.transform.scale(base,rect.size)
                 if name.startswith("tree"):
-                    foreground.append((surface,rect))
+                    fuss=pg.Rect(0,0,max(3,round(size*.43)),max(3,round(rect.h*.30)))
+                    fuss.midbottom=rect.midbottom
+                    staemme.append(fuss)
+                    foreground.append((surface,rect,True))
                 else:
-                    layer.blit(surface,rect)
+                    details.append((surface,rect.move(area.topleft)))
+            # Steine und Büsche behalten ihren Standort. Bei engen Abständen
+            # verkleinern wir beide, damit keiner seinen Nachbarn verdeckt.
+            if buesche:
+                orte=[r.midbottom for _,r in buesche]
+                for i,(base,r) in enumerate(buesche):
+                    x,y=orte[i]
+                    breite=r.w
+                    for j,(u,v) in enumerate(orte):
+                        if i!=j and abs(u-x)<breite and abs(v-y)<r.h:
+                            breite=min(breite,max(abs(u-x)-1,int(.9*abs(v-y))))
+                    for fuss in staemme+frei:
+                        if r.colliderect(fuss):
+                            breite=min(breite,max(2*(abs(fuss.centerx-x)-fuss.w//2-1),y-fuss.bottom-1))
+                    if breite<r.w:
+                        breite=max(4,r.w//2,breite)
+                        r.size=breite,max(3,round(breite*base.height/base.width))
+                        r.midbottom=(x,y)
+                    # Nur das Bild etwas neben den Stamm setzen, wenn der
+                    # Rohstoff sonst selbst in der Nahansicht verdeckt wäre.
+                    for fuss in staemme:
+                        if r.colliderect(fuss):
+                            links=r.copy()
+                            rechts=r.copy()
+                            links.right=fuss.left-2
+                            rechts.left=fuss.right+2
+                            for platz in sorted((links,rechts),key=lambda q: abs(q.centerx-x)):
+                                if (abs(platz.centerx-x)<=fuss.w and platz.collidelist(frei)==-1
+                                        and platz.collidelist(staemme)==-1):
+                                    r=platz
+                                    break
+                    foreground.append((pg.transform.scale(base,r.size),r,False))
+                    frei.append(r)
+            frei.extend(staemme)
+            for base,r in reste:
+                # Ein Stumpf ist kein Rohstoff. Auf bebautem oder zu dicht
+                # bewachsenem Boden entfällt er, ohne den Baum zurückzusetzen.
+                if r.collidelist(frei)==-1:
+                    details.append((pg.transform.scale(base,r.size),r.move(area.topleft)))
+                    frei.append(r)
             if not self.cave and not self.forest:
                 pt=pg.Vector2(self.pixel(CAVE))-origin
                 item=sprite("cave",round(164*unit))
-                layer.blit(item,item.get_rect(midbottom=(pt.x,pt.y+item.height*.15)))
-            self.layers[self.forest]=(key,layer,foreground)
-        _,ground,trees=self.layers[self.forest]
+                details.append((item,item.get_rect(midbottom=(pt.x,pt.y+item.height*.15)).move(area.topleft)))
+            self.layers[self.forest]=(key,layer,foreground,details)
+        _,ground,trees,details=self.layers[self.forest]
         screen.blit(ground,self.bounds)
-        for surface,local in trees:
+        if not self.cave:
+            self.trail_layer.draw(screen,self,world,"Waldinsel" if self.forest else "Mutterinsel",season)
+        screen.blits(details,doreturn=False)
+        for surface,local,canopy in trees:
             rect=local.move(self.bounds.topleft)
-            self._place(rect.bottom,surface,rect,True)
+            self._place(rect.bottom,surface,rect,canopy)
 
     def breach(self,screen,point,fraction,species,left):
         """Kurzer Sprung mit Wellenringen an den beiden Kontaktpunkten."""
@@ -765,15 +920,37 @@ class Map:
             screen.blit(art,art.get_rect(center=(a,b)))
             screen.set_clip(old)
 
-    def ocean(self, screen, t):
-        b = self.bounds
-        for u, v, angle, width in self.swells:
-            x, y = b.x + u * b.w + 4 * math.sin(t * .5 + angle), b.y + v * b.h
-            if math.hypot(*self.meters((x, y))) < 1100:
+    def waves(self,screen,t,scale):
+        """Ortsfeste Wellen, beim Zoomen allmählich feinere Kämme einblenden."""
+        b=self.bounds
+        level=math.log2(1024/scale)
+        fraction=level-math.floor(level)
+        fade=orbit.blend(.15,.55,self.display_zoom)
+        for i,weight in enumerate((1-fraction,fraction)):
+            if weight*fade<.03:
                 continue
-            shade = int(10 + 13 * math.sin(t * 1.5 + 2 * angle))
-            pg.draw.line(screen, (36+shade, 118+shade, 144+shade), (x,y), (x+width,y), 2)
-            pg.draw.line(screen, "#105f7d", (x+3,y+3), (x+width-1,y+3))
+            span=2**(math.floor(level)+i)*scale
+            dx=b.centerx-self.focus.x*scale
+            dy=b.centery-self.focus.y*scale
+            for u,v,angle,width in self.swells:
+                phase=t*.7+angle
+                size=width*span/1024
+                x0=round((u*span+dx+size*.22*math.sin(phase)+45)%span)-45
+                y0=round((v*span+dy+5)%span)-5
+                tone=weight*fade*(.65+.35*math.sin(2*phase))
+                light=(20+round(48*tone),102+round(67*tone),129+round(60*tone))
+                dark=(20-round(7*tone),102-round(15*tone),129-round(11*tone))
+                for x in range(x0,b.right,round(span)):
+                    for y in range(y0,b.bottom,round(span)):
+                        if math.hypot(self.focus.x+(x-b.centerx)/scale,self.focus.y+(y-b.centery)/scale)<1100:
+                            continue
+                        pg.draw.line(screen,dark,(x+3,y+3),(x+size+2,y+3),2)
+                        pg.draw.lines(screen,light,False,[(x,y+1),(x+size*.36,y),(x+size,y)],2)
+                        if width>10:
+                            pg.draw.line(screen,light,(x+size*.65,y+5),(x+size*1.35,y+5))
+
+    def ocean(self, screen, t):
+        self.waves(screen,t,self.scale)
         # Die Sprünge verbrauchen keine Zufallszahlen der Spielwelt.
         jump=int(t//5.7)
         age=t%5.7-2.8
@@ -798,8 +975,8 @@ class Map:
 
     def village(self,screen,world):
         unit=self.icon_scale
-        def place(pt,name,w):
-            rx,_=BUILDINGS.get("oven" if name=="kiln" else name,HOUSE)
+        def place(pt,name,w,footprint=HOUSE,menu=None):
+            rx,_=BUILDINGS.get("oven" if name=="kiln" else name,footprint)
             # Im Überblick bleiben Gebäude erkennbar. Aus der Nähe bestimmt
             # ihr tatsächlicher Grundriss die Breite, die Tür steht am Südrand.
             width=max(round(w*unit*.60),round(2.35*rx*self.scale))
@@ -808,6 +985,9 @@ class Map:
             rect=img.get_rect(midbottom=(x,y+img.height*.12))
             self._place(y,img,rect)
             self.structures.append(rect)
+            if menu:
+                hit=rect.inflate(max(0,20-rect.w),max(0,20-rect.h))
+                self.menu_boxes.append((hit,menu))
             return rect.bottom+12
         for name,spots,width,label in (("tower",world.towers,99,"Aussichtsturm"),
                 ("well",world.wells,66,"Brunnen"),("igloo",world.igloos,81,"Iglu"),
@@ -816,20 +996,42 @@ class Map:
                 bottom=place(pt,name,width)
                 if self.show_places or unit>=.9:
                     self.label(label,self.pixel(pt)[0],bottom,"#d4eee5")
+        yard=world.werft
+        if yard.maschine:
+            bottom=place(yard.maschine,"sewing",54)
+            if self.show_places or unit>=.9:
+                self.label("Nähmaschine",self.pixel(yard.maschine)[0],bottom,"#ffdd8e")
+        if yard.pos:
+            # Der Liegeplatz ist 42 m westlich. Die Werft steht landeinwärts.
+            built=any(b.large for b in world.boats)
+            stage=0 if built else int(yard.holz>0)+int(yard.holz>=HOLZ)+int(yard.stoff>=STOFF//2)
+            pt=(yard.pos[0]+8,yard.pos[1])
+            bottom=place(pt,"shipyard"+str(stage),52,(13.5,8),"Werft")
+            if self.show_places or unit>=.9:
+                title="Werft" if built else f"Werft · {yard.holz}/{HOLZ} Holz · {yard.stoff}/{STOFF} Stoff"
+                self.label(title,self.pixel(pt)[0],bottom,"#ffdd8e")
+        for pt in world.wild_corn:
+            x,y=self.pixel(pt)
+            icon(screen,"corn",(x,y),max(4,round(29*unit)))
+            if self.show_places or unit>=.9:
+                self.label("Wildmais",x,y+round(17*unit)+10,"#ffdd8e")
+        labelled=set()
         for field in world.fields:
             x,y=self.pixel(field.pos)
-            size=max(5,round(30*unit))
+            size=max(2,min(round(30*unit),round(6*self.scale)))
             pg.draw.rect(screen,"#7f482d",(x-size//2,y-size//3,size,2*size//3),border_radius=3)
             if field.ripe<=world.time:
-                icon(screen,"wheat",(x,y-size//3),size)
+                icon(screen,"corn" if field.crop=="Mais" else "wheat",(x,y-size//3),size)
             else:
                 for i in range(-1,2):
                     for j in range(-1,2):
                         point=(x+i*size//4,y+j*size//5)
                         pg.draw.line(screen,"#b6d84e",point,(point[0]+1,point[1]-size//6),max(1,size//12))
-            if unit>=.9:
-                self.label("Weizen reif" if field.ripe<=world.time else
-                      f"Weizen · {math.ceil((field.ripe-world.time)/1740)} Tage",x,y+size//3+14,"#ffdd8e")
+            key=field.crop,field.ripe
+            if unit>=.9 and key not in labelled and self.bounds.collidepoint(x,y):
+                labelled.add(key)
+                self.label(field.crop+" reif" if field.ripe<=world.time else
+                      f"{field.crop} · {math.ceil((field.ripe-world.time)/1740)} Tage",x,y+size//3+14,"#ffdd8e")
         if world.oven:
             place(world.fire_pos,"kiln",74)
         if world.forge:
@@ -837,9 +1039,22 @@ class Map:
             if self.show_places or unit>=.9:
                 self.label("Schmiede",self.pixel(world.forge)[0],bottom,"#ffcc7b")
         if world.chest_pos:
-            bottom=place(world.chest_pos,"chest",48)
+            bottom=place(world.chest_pos,"chest",48,menu="Inventar Kiste")
             if self.show_places:
                 self.label("Kiste",self.pixel(world.chest_pos)[0],bottom)
+        if world.ki and (world.bauwahl or world.bauplatz):
+            orte={"Bauplatz":world.bauplatz} if world.bauplatz else world.bauwahl
+            farbe="#76ffcd" if world.bauplatz else "#ffda84"
+            for name,ort in orte.items():
+                x,y=self.pixel(ort)
+                breite,hoehe=(max(4,round(radius*2*self.scale)) for radius in HOUSE)
+                grund=pg.Rect(x-breite//2,y-hoehe,breite,hoehe)
+                if not grund.colliderect(self.bounds):
+                    continue
+                pg.draw.rect(screen,"#203134",grund,3)
+                pg.draw.rect(screen,farbe,grund,1)
+                if self.show_places or unit>=.9:
+                    self.label(name,x,y+14,farbe)
         for h in world.houses:
             if h.ready(world.time):
                 name="thatch" if h.roof=="Schilf" else "house"
@@ -863,36 +1078,8 @@ class Map:
                 if h.inside:
                     label+=f" · {len(h.inside)} im Haus"
                 self.label(label,x,bottom,"#ffe5ac")
-        for f in world.fences:
-            x,y=self.pixel(f.pos)
-            step=self.pen_scale if f.closed else max(self.scale,12*unit)
-            pts=[(x+(a-f.pos[0])*step, y+(b-f.pos[1])*step) for a,b in f.points]
-            if f.closed:
-                side=f.length//4
-                span=round(step*side)
-                area=pg.Rect(0,0,span,span)
-                area.center=(x,y)
-                for i in range(side):
-                    for j in range(side):
-                        px=area.left+(i+.17)*step
-                        py=area.top+(j+.63)*step
-                        pg.draw.lines(screen,"#b9cf71",False,
-                                      [(px-unit,py-2*unit),(px,py),(px+unit,py-3*unit)],max(1,round(unit)))
-                self.structures.append(area)
-                if self.show_places or unit>=.9:
-                    total=sum(a.alive and a.pen is f for a in world.animals)
-                    name="Schafgehege" if f.species=="Schaf" else "Gehege"
-                    self.label(f"{name} · {total}/{f.capacity}",x,area.bottom+12,"#ffe5ac")
-            rail=max(1,round(unit*2))
-            for dy in (-round(5*unit),0):
-                pg.draw.lines(screen,"#653624",False,[(a,b+dy) for a,b in pts],rail+2)
-                pg.draw.lines(screen,"#ffd391",False,[(a,b+dy) for a,b in pts],rail)
-            for (a,b),(c,d) in zip(pts,pts[1:]):
-                steps=f.length//4 if f.closed else 1
-                for i in range(steps+1):
-                    px,py=a+(c-a)*i/steps,b+(d-b)*i/steps
-                    pg.draw.rect(screen,"#8c5034",(px-rail,py-9*unit,2*rail,12*unit))
-                    pg.draw.rect(screen,"#ffdd9e",(px-rail,py-9*unit,2*rail,rail))
+        from gatterui import draw_fences
+        draw_fences(self,screen,world)
 
     def climate(self, screen, world, t):
         b = self.bounds
@@ -915,17 +1102,22 @@ class Map:
             if name != "Nacht":
                 overlay.fill((255,137,55, round(75*math.sin(progress*math.pi))))
                 screen.blit(overlay,b)
-        if world.fire_pos:
-            x,y=self.pixel(world.fire_pos)
+        for pt in (world.fire_pos,world.cookfire):
+            if not pt:
+                continue
+            x,y=self.pixel(pt)
             if world.fire and dark>.1:
                 radius=round(120*unit)
                 light=pg.Surface((2*radius,2*radius),pg.SRCALPHA)
                 for i in range(10,0,-1):
                     pg.draw.circle(light,(255,156,56,round(dark*(118-11*i))),(radius,radius),radius*i//10)
                 screen.blit(light,(x-radius,y-radius))
-            if not world.oven or world.fire:
-                size=round((23 if world.oven else 54)*unit)
+            oven=world.oven and pt==world.fire_pos
+            if not oven or world.fire:
+                size=round((23 if oven else 54)*unit)
                 icon(screen,"fire"+str(int(t*5)%3) if world.fire else "fire_off",(x,y-size//3),size)
+                if pt==world.cookfire:
+                    icon(screen,"kettle",(x,y-size*2//3),max(5,size//2))
         for fire in world.fires:
             x,y=self.pixel(global_pos(fire.pos,fire.forest))
             size=round(74*unit)
@@ -948,7 +1140,7 @@ class Map:
                 y = b.top + (i*479 + 600*t + i*i) % b.h
                 pg.draw.line(screen, "#a9d2dc", (x,y), (x-3, y+9))
 
-    def _figure_positions(self,world,width):
+    def _figure_positions(self,world,width,chosen=None):
         """Mehrere Figuren am gleichen Ort zu kleinen, einzeln anklickbaren Gruppen anordnen."""
         groups=[]
         engaged=set()
@@ -963,6 +1155,13 @@ class Map:
                 x,y=self.pixel(global_pos(b.pos,b.forest))
                 hull=self._boat_size(b)
                 side=(-1 if b.driver is p else 1)*(-1 if b.facing_left else 1)
+                if b.large:
+                    # Auf Deck sieht man die Person am Steuer und die ausgewählte
+                    # Begleitung. Alle weiteren Namen stehen in der Schiffsliste.
+                    guest=chosen if chosen and chosen.boat is b and chosen is not b.driver else b.passenger
+                    if p is b.driver or p is guest:
+                        yield x+side*round(.19*hull),y,p,max(5,round(.25*hull)),len(b.occupants)
+                    continue
                 if b.passenger:
                     x+=side*max(2,round(.18*hull))
                 size=max(5,round(hull*(.46 if b.passenger else .57)))
@@ -1005,7 +1204,7 @@ class Map:
         unit=self.icon_scale
         width=max(9,round((5.5 if self.cave else 74)*unit))
         labels=[]
-        for x,y,p,size,count in self._figure_positions(world,width):
+        for x,y,p,size,count in self._figure_positions(world,width,chosen):
             boating=p.boat is not None
             if p is chosen and p.goal is not None and (p.manual or self.zoom > 1.2) and (not boating or p.boat.driver is p):
                 route=p.task in SALVAGE
@@ -1013,9 +1212,12 @@ class Map:
                 start=pg.Vector2(self.pixel(global_pos(p.boat.pos,p.boat.forest))) if boating else pg.Vector2(x,y)
                 for pt in ([p.goal,*p.waypoints] if route else [p.goal]):
                     end=pg.Vector2(self.pixel(global_pos(pt,p.forest)))
-                    steps=max(1,round(start.distance_to(end)/10))
-                    for i in range(steps):
-                        pg.draw.circle(screen,color,start.lerp(end,i/steps),2 if size>30 or route else 1)
+                    line=self.bounds.clipline(start,end)
+                    if line:
+                        a,b=map(pg.Vector2,line)
+                        steps=max(1,round(a.distance_to(b)/10))
+                        for i in range(steps):
+                            pg.draw.circle(screen,color,a.lerp(b,i/steps),2 if size>30 or route else 1)
                     start=end
                 pg.draw.circle(screen,color,end,min(8,max(3,size//6)),2)
             frame = int(p.distance/2.5) % 2 if p.goal and not boating else 0
@@ -1023,7 +1225,11 @@ class Map:
                 frame = int(p.work*2) % 2
             offset = round(min(3,size*.065) * math.sin(4*t)) if p.swimming else 0
             radius=max(2,round(size*.14))
-            if p is chosen:
+            if p is chosen and boating and p.boat.large:
+                # Die Deckplanken würden den üblichen Auswahlkreis verdecken.
+                base=self.pixel(p.boat.pos)[1]+round(self._boat_size(p.boat)*.18)
+                pg.draw.ellipse(screen,"#fff5b4",(x-size*.47,base-radius,size*.94,2*radius+1),2 if radius>=4 else 1)
+            elif p is chosen:
                 pg.draw.ellipse(screen, "#fff5b4", (x-size*.47,y-radius,size*.94,2*radius+1), 2 if radius>=4 else 1)
             s = dressed(p,size,frame)
             facing=p.boat.facing_left if boating else p.facing_left
@@ -1068,7 +1274,9 @@ class Map:
                 # Namensschilder sitzen über den Rudern, außerhalb der Gesichter.
                 b=p.boat
                 x,y=self.pixel(global_pos(b.pos,b.forest))
-                rect.bottom=min(rect.bottom,y-self._boat_size(b)//2-3)
+                hull=self._boat_size(b)
+                clearance=round(hull*.76) if b.large else hull//2
+                rect.bottom=min(rect.bottom,y-clearance-3)
                 if b.passenger:
                     rect.centerx=x+(1 if body.centerx>x else -1)*max(abs(body.centerx-x),rect.width//2+3)
             if p is not chosen and rect.collidelist(used)>=0:
@@ -1129,6 +1337,8 @@ class Map:
 
     def _boat_size(self,boat):
         # Rumpf und beide Sitzplätze verwenden denselben Maßstab.
+        if boat.large:
+            return max(16,round(min(156*self.icon_scale,64*self.scale)))
         size=max(10,round(min(100*self.icon_scale,40*self.scale)))
         if not boat.forest and on_reef(boat.pos):
             size=min(size,max(9,round(38*self.scale)))
@@ -1149,8 +1359,23 @@ class Map:
                 offset=(size+font(12,True).size(title)[0])//2+12
                 self.label(title,x+side*offset,y,p.color)
 
-    def _boat(self,screen,boat):
+    def _boat(self,screen,boat,t=0):
         size=self._boat_size(boat)
+        if boat.large:
+            x,y=self.pixel(global_pos(boat.pos,boat.forest))
+            sailing=boat.driver and (boat.driver.goal is not None or not boat.shore or boat.driver.task=="Fernfahrt")
+            frame=int(t*4)%4 if sailing else -1
+            rig,hull,mask=schiffgrafik.layers(size,boat.facing_left,frame)
+            rect=rig.get_rect(midtop=(x,y-round(size*70/96)))
+            if self.bounds.colliderect(rect):
+                # Die Figuren sitzen hinter der vorderen Bordwand und vor dem Mast.
+                self._place(y-1,rig,rect)
+                self._place(y+1,hull,rect)
+                self.boat_boxes.append((rect,boat))
+                self.ship_masks[boat]=mask
+                if self.show_places or self.icon_scale>=.9:
+                    self.label(f"Großschiff · {len(boat.occupants)}/{boat.capacity}",x,rect.bottom+12,"#ffe5ac")
+            return
         art=sprite("boat",size)
         if boat.facing_left:
             art=pg.transform.flip(art,True,False)
@@ -1222,11 +1447,14 @@ class Map:
         self.body_boxes.clear()
         self.grave_boxes.clear()
         self.boat_boxes.clear()
+        self.ship_masks.clear()
         self.guard_boxes.clear()
         self.wolf_boxes.clear()
         self.horse_boxes.clear()
         self._scene.clear()
         self.house_boxes.clear()
+        self.menu_boxes.clear()
+        self.wild_boxes=[]
         self.labels.clear()
         self.structures.clear()
         self.ladders.clear()
@@ -1238,7 +1466,26 @@ class Map:
         if self.orbit:
             self.pick_points.clear()
             draw_season=SEASONS[world.date[3]]
-            orbit.draw_space(screen,self,world,sprite,draw_season)
+            orbit.draw_space(screen,self,world,sprite,draw_season,t)
+            if self.display_zoom>=.30 and self.focus.x-self.bounds.w/(2*self.scale)<festland.KAP:
+                from fjordgrafik import draw
+                draw(screen,self,world,t)
+                self._paint_scene(screen,chosen)
+            screen.set_clip(None)
+            return
+        if self.open_sea:
+            screen.fill(SEA,self.bounds)
+            self.waves(screen,t,self.scale)
+            if self.focus.x-self.bounds.w/(2*self.scale)<festland.KAP:
+                from fjordgrafik import draw
+                draw(screen,self,world,t)
+            draw_ground(screen,self,world)
+            for boat in world.boats:
+                self._boat(screen,boat,t)
+            self.remains(screen,world)
+            self.figures(screen,world,t,chosen)
+            for text,rect,color,size in self.labels:
+                badge(screen,text,*rect.center,color,size)
             screen.set_clip(None)
             return
         self.draw_base(screen, world)
@@ -1253,6 +1500,7 @@ class Map:
         self.forest=False
         draw_reef(screen,self,world,t)
         draw_sand(screen,self,t)
+        self.trail_layer.draw(screen,self,world,"Sandinsel",SEASONS[world.date[3]])
         if self.attack and 0<=t-self.attack_time<1.4:
             self.breach(screen,self.attack[1],(t-self.attack_time)/1.4,"shark",self.attack[1][0]>0)
         draw_ledges(screen,self,world,t,chosen)
@@ -1263,17 +1511,17 @@ class Map:
                 x,y=self.pixel(global_pos(node.pos,node in world.forest_nodes))
                 self.label("Noch "+str(math.ceil((node.matures-world.time)/1740))+" Tage",x,y+12,"#cbef88")
         self.village(screen,world)
+        draw_ground(screen,self,world)
         for i,a in enumerate(world.animals):
             if a.alive and not a.rider:
-                frame = int(t*1.3 + i) % 2
+                running=a.escape and a.escape.until>world.time
+                frame = int(t*(4 if running else 1.3) + i) % 2
                 pos = self.pixel(a.position(world.time))
                 name,width = {"Kuh":("cow",51),"Schaf":("sheep",40),"Ente":("duck",30),"Pferd":("horse",77)}[a.species]
                 size = max(4,round(width * unit * (.64 if a.young else 1)))
-                if a.pen and a.pen.closed:
-                    center=self.pixel(a.pen.pos)
-                    pos=tuple(round(c+(v-o)*self.pen_scale)
-                              for c,v,o in zip(center,a.position(world.time),a.pen.pos))
-                    size=round((22 if a.young else 30)*unit)
+                if a.pen and not a.pen_trip:
+                    from gatterui import plot_animal
+                    pos,size=plot_animal(self,a.pen,a.position(world.time),a.young)
                 left=a.facing_left(world.time)
                 if a.flying(world.time):
                     elapsed=flight_elapsed(a.home,world.time)
@@ -1286,7 +1534,7 @@ class Map:
                     self._place(math.inf,duck,duck.get_rect(center=pos))
                     continue
                 if a.species=="Pferd":
-                    stride=int(4*t+i)%4 if math.dist(a.position(world.time),a.position(world.time+.5))>.15 else 0
+                    stride=int((8 if running else 4)*t+i)%4 if a.escape or math.dist(a.position(world.time),a.position(world.time+.5))>.15 else 0
                     img=mount(size,stride,a.saddled,int(a.offset)%3,left)
                     rect=img.get_rect(midbottom=(pos[0],pos[1]+round(size*.07)))
                     self._place(pos[1],img,rect)
@@ -1297,13 +1545,15 @@ class Map:
                 else:
                     center=pos if a.pen or a.species=="Ente" else (pos[0],round(pos[1]-size*.31))
                     self._prop(name+str(frame),center,size,pos[1],left)
+                if running and unit>1:
+                    self.label("Flieht",pos[0],pos[1]+round(size*.18)+19,"#ffe3a1")
                 limit=.5 if a.young else a.adult_hp
                 if a.hp<limit or self.show_places and unit>1 and not a.pen:
                     bottom=pos[1]+round(size*(.48 if a.species=="Ente" else .18))
                     self.health(screen,pos[0],bottom,a.hp,limit,size,depth=pos[1])
         self._boat_sites(screen,world,chosen)
         for boat in world.boats:
-            self._boat(screen,boat)
+            self._boat(screen,boat,t)
         if world.drifter:
             p=world.drifter
             x,y=self.pixel(p.pos)
@@ -1325,7 +1575,7 @@ class Map:
             if wolf.hp<wolf.max_hp or unit>1:
                 self.health(screen,x,hit.bottom+3,wolf.hp,wolf.max_hp,size,depth=y)
             if unit>.9:
-                self.label("Jagt Schaf" if wolf.prey else "Wolf",x,hit.bottom+20,"#ffcc7b")
+                self.label(wolf.label,x,hit.bottom+20,"#ffcc7b")
         self.remains(screen,world)
         self.guards(screen, world, t)
         if self.show_places:

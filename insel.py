@@ -4,6 +4,7 @@ import random
 from functools import lru_cache
 
 import sandinsel
+import festland
 from regeln import RADIUS
 
 
@@ -70,6 +71,8 @@ _SECTIONS = tuple(_coast_sections())
 
 def offshore(x, y):
     """Kürzester Abstand zur Küste, auch in Buchten. Im Inselinneren negativ."""
+    if x<-55_000 and abs(y)<5_000_000 and x>-8_000_000:
+        return -festland.modell(x,y)[1]*1000*festland.FAKTOR
     radial = math.hypot(x, y) - coast(math.atan2(y, x))
     if abs(radial) < 1e-8:
         return 0.0
@@ -143,6 +146,8 @@ def lake_level(x, y, lake, m=math):
 
 
 def terrain(x, y):
+    if x<=festland.KAP and festland.moeglich(x,y):
+        return festland.NAMEN[festland.biome(x,y)]
     if sandinsel.land(x,y):
         return "Sandinsel"
     if math.hypot(x, y) > coast(math.atan2(y, x)):

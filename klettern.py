@@ -136,7 +136,7 @@ def detour(p,step):
     """Eine anstehende Kollision am Fuß der Wand umgehen, auch mit dem Boot."""
     x,y = p.pos
     if p.forest:
-        if x < 225 or y < -525 or y > -155 or not CLIFF.contains(step):
+        if not CLIFF.contains(step):
             return False
         if CLIFF.contains(p.goal):
             p.go("Am Fuß der Klippe")

@@ -4,7 +4,7 @@ import unittest
 
 import wege
 from boote import Boat, EAST
-from insel import CAVE, water
+from insel import CAVE, brook, river_width, water
 from regeln import DAY, RIDE_SPEED
 from reiten import FOAL_INTERVAL, HORSE_LIMIT
 from simulation import World, Animal
@@ -123,17 +123,17 @@ class Pferdetests(unittest.TestCase):
         w,p=self.w,self.p
         horse=self.aufsteigen()
         self.assertTrue(w.command(p,"Ziel",(-80,0)))
-        w.advance(8)
-        self.assertEqual(p.pos,(-8*RIDE_SPEED,0))
+        w.advance(1)
+        self.assertEqual(p.pos,(-RIDE_SPEED,0))
         self.assertEqual(horse.position(w.time),p.pos)
         self.assertTrue(horse.facing_left(w.time))
         self.assertTrue(w.command(p,"Absteigen"))
         self.assertIsNone(horse.rider)
         self.assertIsNone(p.horse)
         self.assertTrue(w.command(p,"Ziel",(0,0)))
-        w.advance(10)
-        self.assertEqual(p.pos,(-20,0))
-        self.assertEqual(horse.position(w.time),(-40,0))
+        w.advance(1)
+        self.assertEqual(p.pos,(-30,0))
+        self.assertEqual(horse.position(w.time),(-50,0))
         self.assertTrue(w.command(p,"Aufsteigen"))
         w.advance(11)
         self.assertIs(p.horse,horse)
@@ -162,6 +162,18 @@ class Pferdetests(unittest.TestCase):
         self.assertIsNone(p.horse)
         self.assertEqual(horse.position(w.time),EAST[0])
         self.assertFalse(w.command(p,"Aufsteigen"))
+
+    def test_galopp_ueberspringt_keinen_bach(self):
+        w,p=self.w,self.p
+        ufer=brook(0)-river_width(0)
+        horse=self.aufsteigen((ufer-8,0))
+        p.go("Unterwegs",(ufer+80,0),"Ziel")
+        w.move(p,1)
+        self.assertIsNone(p.horse)
+        self.assertTrue(p.swimming)
+        self.assertAlmostEqual(p.pos[0],ufer+4.2,delta=0.005)
+        self.assertAlmostEqual(horse.home[0],ufer,delta=0.005)
+        self.assertFalse(water(*horse.home))
 
     def test_abstieg_am_wasser(self):
         w,p=self.w,self.p
@@ -221,7 +233,10 @@ class Pferdetests(unittest.TestCase):
         p.bag.update(Speer=1,Leder=3,Blumen=1)
         self.assertTrue(w.command(p,"Auto"))
         self.assertEqual(p.task,"Sattel")
-        w.advance(42)
+        for _ in range(42):
+            w.advance(1)
+            if p.horse:
+                break
         self.assertIs(p.horse,w.animals[0])
         self.assertEqual(p.bag["Leder"],0)
         self.assertTrue(p.mind.knows("Reiten"))

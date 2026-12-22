@@ -329,10 +329,12 @@ def draw_house(game, house, r):
         for offset, (title, detail) in zip((0,138,353,541),facts):
             write(s,title,(x+offset,y),14,PALE)
             write(s,detail,(x+offset,y+23),17,GOLD if title=="Dach" else MINT,True)
-        names = ", ".join(p.name for p in people)
-        summary = "Im Haus sind gerade keine Bewohner."
-        if names:
-            summary = "Im Haus · " + names
+        guests = ", ".join(p.name for p in people if p.name != house.resident)
+        summary = "Wohnplatz · " + (house.resident or "frei")
+        if house.resident:
+            summary += " (zu Hause)" if house.resident in house.inside else " (unterwegs)"
+        if guests:
+            summary += "     Zu Besuch · " + guests
     elif building:
         days = math.ceil((house.finished-w.time)/DAY)
         progress = max(0,1-(house.finished-w.time)/(5*DAY))
@@ -348,10 +350,9 @@ def draw_house(game, house, r):
     if font(16,True).size(summary)[0] <= area.width:
         write(s,summary,(x,y+59),16,bold=True)
     else:
-        names = [p.name for p in people]
-        split = math.ceil(len(names)/2)
-        write(s,"Im Haus · " + ", ".join(names[:split]),(x,y+51),14,bold=True)
-        write(s,", ".join(names[split:]),(x,y+69),14,bold=True)
+        home, _, visitors = summary.partition("     ")
+        write(s,home,(x,y+51),14,bold=True)
+        write(s,visitors,(x,y+69),14,bold=True)
     s.fill("#31515a",(x,y+84,area.width,1))
     number = w.houses.index(house)+1
     write(s,f"Haus {number} von {len(w.houses)}   ·   {describe_time(w.time)} Uhr   ·   {w.weather}",

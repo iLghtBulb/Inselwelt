@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pygame as pg
+import fernkarte
 
 from weltblick import focal
 
@@ -114,6 +115,7 @@ def globe(size, radius, lon, lat, sun, fast):
         rgb = sea*ocean + (night+9)*cloud + snow*white
         rgb += air*rim*(.17+.83*haze) + halo*edge*haze
         rgba[..., k] = np.clip(rgb, 0, 255)
+    fernkarte.globe_land(coordinates(x,y,z,lat,(32768,65536)),lon,day,cloud,rgba)
     rgba[..., 3] = alpha
     image = pg.image.frombuffer(rgba, dims, "RGBA")
     return image if dest == dims else pg.transform.smoothscale(image, dest)

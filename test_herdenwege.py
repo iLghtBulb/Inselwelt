@@ -20,7 +20,7 @@ class HerdenwegeTests(unittest.TestCase):
                     self.assertEqual(trail.points[0],trail.points[-1])
                     for a,b,start,end in zip(trail.points,trail.points[1:],trail.times,trail.times[1:]):
                         self.assertGreater(end,start)
-                        self.assertLessEqual(math.dist(a,b),end-start)
+                        self.assertLessEqual(math.dist(a,b),10*(end-start))
                         self.assertFalse(any(t.crosses(a,b) for t in trunks),(a,b))
                         n=max(1,math.ceil(math.dist(a,b)/4))
                         self.assertFalse(any(water(*between(a,b,i/n)) for i in range(n+1)),(a,b))

@@ -93,6 +93,7 @@ class VerzeichnisTests(unittest.TestCase):
         self.click("Zu")
         self.assertEqual((list(w.messages),list(w.events)),before)
         self.assertFalse(w.pending_reports or p.mind.deaths or r.mind.deaths)
+        self.click("Charakter")
         self.click("Wissen")
         self.click("Todesfälle")
         self.assertTrue(any("keinem Todesfall" in s for s in self.labels()))

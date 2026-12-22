@@ -1,7 +1,7 @@
 """Ein neues lokales Update prüfen, als ZIP sichern und als eigene Runde öffnen."""
 
-VERSION="13"
-TITEL=f"Inselwelt {VERSION} · Unter dem Sternenhimmel"
+VERSION="26"
+TITEL=f"Inselwelt {VERSION} · Auf der Jagd"
 
 
 def update():

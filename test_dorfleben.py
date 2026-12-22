@@ -64,7 +64,7 @@ class FamilyTests(unittest.TestCase):
     def test_kein_eingriff_in_manuellen_auftrag(self):
         w,a=self.w,self.a
         self.assertTrue(w.command(a,"Ziel",(-310,120)))
-        w.advance(10)
+        w.advance(1)
         self.assertTrue(a.manual)
         self.assertEqual(a.task,"Ziel")
         self.assertNotIn(a,w.meetings)

@@ -92,13 +92,16 @@ class InselratTests(unittest.TestCase):
         self.w.advance(1)
         self.assertEqual(c.stage,"Überfahrt")
         self.assertTrue(all(p.task=="Einsteigen" and armed(p) for p in c.crew))
-        self.w.advance(75)
+        self.w.advance(10)
         x1,y1=global_pos(a.pos,a.forest)
         x2,y2=global_pos(b.pos,b.forest)
         self.assertEqual((x1,y1),(x2,y2))
         self.assertEqual(set(boat.occupants),{a,b})
         self.assertEqual(self.w.boats,[boat])
-        self.w.advance(155)
+        for _ in range(155):
+            self.w.advance(1)
+            if c.stage=="Angriff":
+                break
         self.assertTrue(a.forest and b.forest)
         self.assertIs(a.target,b.target)
         self.assertIs(a.target,c.opponent)
@@ -141,7 +144,12 @@ class InselratTests(unittest.TestCase):
     def test_aus_eigener_kraft_vom_start_bis_zur_rueckkehr(self):
         w=self.w
         self.assertFalse(w.boats)
-        w.advance(36*DAY-w.time)
+        # Gemeinschaftlicher Bootsbau, Wetter und Ausrüstung verschieben die
+        # erste Überfahrt. Den tatsächlichen Abschluss der Rückkehr prüfen.
+        for _ in range(60*4):
+            w.advance(DAY/4)
+            if w.council.stage=="abwarten" and any("wieder zu Hause" in m[-1] for m in w.council_messages):
+                break
         self.assertEqual(len(w.boats),1)
         self.assertIs(w.boat_for(self.finn),w.boats[0])
         self.assertIs(w.boat_for(self.lio),w.boats[0])

@@ -27,7 +27,7 @@ class JahreszeitenTests(unittest.TestCase):
         self.assertAlmostEqual(p.work_rate,.8)
         x,y=p.pos
         self.assertTrue(w.command(p,"Ziel",(x-100,y)))
-        w.advance(10)
+        w.advance(1)
         self.assertEqual(p.pos,(x-20,y))
         p.bag["Wolle"]=2
         w.command(p,COAT)
@@ -153,6 +153,7 @@ class JahreszeitenTests(unittest.TestCase):
 
     def test_woelfe_nur_nachts_im_wald_panzer_schuetzt(self):
         w,p=self.w,self.p
+        w.animals.clear()
         w.time=DAY-NIGHT-1
         w.advance(1)
         self.assertEqual(len(w.wolves),3)

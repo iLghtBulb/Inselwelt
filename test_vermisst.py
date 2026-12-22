@@ -210,10 +210,10 @@ class VermisstTests(unittest.TestCase):
         house.opened=False
         a.pos=b.pos=(-240,100)
         self.drei_tage_spaeter()
-        w.advance(120)
+        w.advance(12)
         self.assertIn(c.name,w.searches)
         self.assertIsNone(a.inside)
-        w.advance(25)
+        w.advance(4)
         self.assertIs(a.inside,house)
         self.assertIn(a.name,house.inside)
         self.assertNotIn(c.name,w.searches)
@@ -243,7 +243,10 @@ class VermisstTests(unittest.TestCase):
         moor(w,a)
         self.drei_tage_spaeter()
         self.assertTrue(w.searches[c.name].trail.forest)
-        w.advance(250)
+        for _ in range(250):
+            w.advance(1)
+            if c.name not in w.searches:
+                break
         self.assertTrue(a.forest)
         self.assertNotIn(c.name,w.searches)
         self.assertIn("Waldinsel",w.search_messages[0][3])

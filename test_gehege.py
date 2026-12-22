@@ -122,7 +122,7 @@ class GehegeTests(unittest.TestCase):
         self.assertGreaterEqual(sum(a.pen is pen for a in w.animals),2)
         for a in free:
             self.assertTrue(pen.contains(a.position(w.time)))
-            points=[a.position(w.time+t) for t in range(0,5*DAY,10)]
+            points=[a.position(w.time+t) for t in range(0,5*DAY,1)]
             self.assertFalse(any(water(*pt) for pt in points))
             self.assertGreater(max(math.dist(pen.pos,pt) for pt in points),500)
             self.assertTrue(all(math.dist(u,v)<=10.5 for u,v in zip(points,points[1:])))

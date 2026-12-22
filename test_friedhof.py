@@ -7,7 +7,7 @@ import wege
 from friedhof import choose_plot
 from fundstuecke import REPORT_DELAY
 from insel import water
-from regeln import DAY
+from regeln import DAY, LAND_SPEED
 from simulation import World, Explorer
 from werkstatt import House
 
@@ -36,10 +36,10 @@ class FriedhofTests(unittest.TestCase):
         p.pos=(-198,75)
         self.assertTrue(w.command(p,"Tragen",body))
         self.assertFalse(w.command(q,"Tragen",body))
-        w.advance(8)
+        w.advance(.75)
         self.assertIsNone(p.carrying)
         self.assertEqual(body.pos,(-218,75))
-        w.advance(2)
+        w.advance(.25)
         self.assertIs(p.carrying,body)
         self.assertIs(body.carrier,p)
         self.assertFalse(w.command(q,"Durchsuchen",body))
@@ -49,7 +49,7 @@ class FriedhofTests(unittest.TestCase):
             before=body.pos
             w.advance(1)
             self.assertEqual(body.pos,p.pos)
-            self.assertLessEqual(math.dist(before,body.pos),2.00001)
+            self.assertLessEqual(math.dist(before,body.pos),LAND_SPEED+1e-5)
         self.assertEqual(body.pos,(-188,75))
         self.assertEqual(body.bag["Gold"],4)
         self.assertTrue(w.command(p,"Ablegen"))

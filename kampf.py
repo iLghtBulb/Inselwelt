@@ -6,7 +6,7 @@ from random import Random
 
 import waldinsel
 import wege
-from regeln import DAY, LAND_SPEED
+from regeln import DAY, GUARD_SPEED
 
 
 def damage(weapon):
@@ -48,7 +48,7 @@ class Guard:
         x,y=self.pos
         dx,dy=self.goal[0]-x,self.goal[1]-y
         dist=math.hypot(dx,dy)
-        step=dt*LAND_SPEED
+        step=dt*GUARD_SPEED
         self.facing_left=dx<0
         dest=(x+dx*step/dist,y+dy*step/dist) if dist>step else self.goal
         path=wege.detour(world,self.pos,dest,self.goal,True,self.task=="Zum Baum")
@@ -60,6 +60,9 @@ class Guard:
                 self.waypoints.clear()
                 self.task,self.tree,self.goal="Wache",None,None
             return
+        # Die Wachen laufen zufällig um ihre Zelte. Nur ihre Wege zu Arbeitszielen zählen.
+        if self.task!="Patrouille":
+            world.trails.walk(self,self.pos,dest,min(step,dist),True)
         self.pos=dest
         if dist<=step:
             self.goal=self.waypoints.pop(0) if self.waypoints else None
@@ -162,7 +165,12 @@ class Camp:
             "Boot":"Das Boot ist bereit. Ich erkunde die andere Küste.",
             "Schmiede":"Die Schmiede steht. Wir können Eisen verarbeiten.",
             "Säen":"Der Weizen ist gesät. Ich schaue im nächsten Spätsommer nach.",
-            "Ernten":"Der Weizen ist reif! Wer hat eine Mühle?",
+            "Ernten":"Die erste Ernte ist eingebracht!",
+            "Mais sammeln":"Auf der Südwiese wächst Mais. Einen Kolben hebe ich für die Aussaat auf.",
+            "Mais entkörnen":"Aus einem rohen Kolben bekomme ich zwanzig Samen.",
+            "Mais säen":"Der Mais ist gesät. Er wird im nächsten Spätsommer reif.",
+            "Kessel":"Ich habe einen Kessel geschmiedet. Jetzt können wir Mais mit Wasser kochen.",
+            "Mais kochen":"Im Lager gibt es gekochten Mais!",
             "Ente":"Auf dem See schwimmen Enten.",
             "Leder":"Ich habe bei der Jagd Leder gewonnen.",
             "Sattel":"Aus drei Stück Leder habe ich einen Sattel gemacht.",
@@ -179,8 +187,6 @@ class Camp:
                     q.mind.learned.add("Saat gefunden")
                 elif name=="Feuer" and q.cargo:
                     self.say(q,"Ich bringe die Beute zum Feuer.")
-                elif name=="Ernten" and self.mill:
-                    self.say(q,"Die Mühle steht im Dorf.")
 
     def ask_food(self,p,alive):
         if self.time < self.next_request:
@@ -203,6 +209,13 @@ class Camp:
                         return
 
     def camp_command(self,p,action,auto,fail):
+        if auto and self.ki is not None:
+            c=self.council
+            # Die Abwehr eines tatsächlichen Treffers läuft separat in camp_tick.
+            if action=="Angreifen" and (c.stage!="Angriff" or p not in c.crew):
+                return fail("Dafür fehlt ein gemeinsamer Angriffsbeschluss.")
+            if action=="Saatgut" and c.stage=="Umgehen":
+                return fail("Der Inselrat meidet das Zeltlager.")
         if action=="Angreifen":
             if not p.weapon:
                 return fail("Dafür fehlt eine Waffe.")
@@ -238,7 +251,7 @@ class Camp:
         t.hp=max(0,t.hp-damage(p.weapon))
         self.wear_out(p,p.weapon)
         if not t.hp:
-            self.guard_death(t)
+            self.guard_death(t,p)
         elif p.weapon:
             p.go("Kämpft",t.pos,task,t)
 

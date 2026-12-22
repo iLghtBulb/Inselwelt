@@ -6,7 +6,8 @@ from reiten import dismount
 
 import waldinsel
 import wege
-from ausruestung import best
+from ausruestung import best, held
+from inventar16 import inventory, limit, release
 from friedhof import choose_plot, nearby_grave, step_aside
 from insel import terrain, water, coast_point
 from natur import VOYAGE, global_pos
@@ -37,6 +38,8 @@ class Body:
     carrier: object = field(default=None,repr=False)
     plot: tuple | None = None
     choice: tuple | None = field(default=None,repr=False)
+    reason: str = "Unbekannt"
+    last_job: str = "Unbekannt"
 
     @property
     def location(self):
@@ -44,6 +47,9 @@ class Body:
             return f"in der Mine auf Ebene {self.depth+1}"
         if self.forest:
             return "auf der Waldinsel"
+        if self.pos[0]<-90_000:
+            from festland import KAP
+            return "in Fjordland" if self.pos[0]<=KAP else "auf See"
         ground=terrain(*self.pos)
         return {"Meer":"im Meer","See":"im See","Bach":"am Bach","Wald":"im Wald",
                 "Wiese":"auf der Wiese","Strand":"am Strand","Hügel":"am Hügel"}.get(
@@ -76,9 +82,19 @@ class Recoveries:
         if body.stocked:
             self.unclaimed.append(body)
 
-    def death(self,p,reason):
+    def death(self,p,reason,last_job=None):
         if p.dropped:
             return
+        # Nur für die Zuschauer. Beim Ablegen und Verlassen ändert sich der Auftrag.
+        activity=last_job or p.job or p.task or "Rastet"
+        if p.carrying:
+            activity+=" · trägt "+p.carrying.name
+        elif p.task=="Trinken" and activity=="Zum Ufer":
+            activity="Geht zum Ufer, um zu trinken"
+        elif p.task=="Ziel" and activity=="Unterwegs":
+            activity="Unterwegs zum gewählten Ziel"
+        if reason=="Absturz" and p.summit:
+            reason="Sturz von der Klippe" if p.forest else "Sturz vom Seefelsen"
         self.leave(p)
         if p.horse:
             dismount(self,p)
@@ -94,8 +110,10 @@ class Recoveries:
         if p.carrying:
             p.carrying.forest=forest
             self.put_down(p,pos)
+        release(self,p)
         self.leave_body(Body(p.name,p.sprite,pos,forest,+p.bag,p.cave,p.depth,
-                             p.cargo,p.wear,p.spare_wear,died_at=self.time))
+                             p.cargo,p.wear,p.spare_wear,died_at=self.time,
+                             reason=reason,last_job=activity))
         p.bag.clear()
         p.wear,p.spare_wear=Counter(),{}
         p.cargo=""
@@ -103,14 +121,16 @@ class Recoveries:
         p.after_sailing=None
         p.go("Ausgeschieden")
 
-    def guard_death(self,g):
+    def guard_death(self,g,attacker=None):
         if g.dropped:
             return
         g.hp=0
         g.dropped=True
         items=+g.bag
         items["Steinschwert" if g.weapon=="Schwert" else g.weapon]+=1
-        self.leave_body(Body("Barbar","barbar",g.pos,True,items,died_at=self.time))
+        reason="Im Kampf mit "+attacker.name if attacker else "Im Kampf gefallen"
+        self.leave_body(Body("Barbar","barbar",g.pos,True,items,died_at=self.time,
+                             reason=reason,last_job=g.job))
         g.bag.clear()
         g.goal=g.tree=None
 
@@ -241,9 +261,12 @@ class Recoveries:
             return
         self.discover(p,body)
         # Beide schon benutzten Werkzeuge behalten ihren eigenen Verschleiß.
+        for key in body.bag:
+            if not held(p,key):
+                p.wear.pop(key,None)
         for key,wear in body.wear.items():
             if wear and body.bag[key]:
-                if p.bag[key]:
+                if held(p,key):
                     p.spare_wear.setdefault(key,[]).append(wear)
                 else:
                     p.wear[key]=wear
@@ -255,6 +278,7 @@ class Recoveries:
         body.spare_wear.clear()
         if body.cargo and not p.cargo:
             p.cargo,body.cargo=body.cargo,""
+        limit(self,p)
         if not body.stocked:
             self.unclaimed.remove(body)
 
@@ -451,7 +475,7 @@ class Recoveries:
             if best(p,"Schaufel"):
                 if self.command(p,"Begraben",body,auto=True):
                     return True
-            elif (not RECIPES["Schaufel"].missing(p.bag) and
+            elif (not RECIPES["Schaufel"].missing(inventory(self,p)) and
                   not any(q.task=="Schaufel" and q.pos==p.pos for q in self.people)):
                 return self.command(p,"Schaufel",auto=True)
         return False

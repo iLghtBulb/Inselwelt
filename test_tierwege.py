@@ -22,7 +22,7 @@ class WanderwegeTests(unittest.TestCase):
             if a.species=="Ente":
                 continue
             with self.subTest(tier=a.species,ort=a.home):
-                points=[a.position(t) for t in range(120,12*DAY,17)]
+                points=[a.position(120+(t-120)/10) for t in range(120,12*DAY,17)]
                 self.assertGreater(max(math.dist(a.home,pt) for pt in points),1000)
                 self.assertTrue(all(math.dist(u,v)<=17*1.05 for u,v in zip(points,points[1:])))
                 seen={terrain(*pt) for pt in points}
@@ -51,7 +51,7 @@ class WanderwegeTests(unittest.TestCase):
         sheep.hold(188,10)
         self.assertEqual(start,sheep.position(198))
         for t in range(198,400):
-            self.assertLessEqual(math.dist(sheep.position(t),sheep.position(t+1)),1.05)
+            self.assertLessEqual(math.dist(sheep.position(t),sheep.position(t+1)),10.5)
         self.assertEqual(sheep.position(400),sheep.trail.position(400))
 
     def test_eingezaeuntes_tier_bleibt_im_gehege(self):
@@ -84,7 +84,7 @@ class WanderwegeTests(unittest.TestCase):
         self.assertEqual(calf.position(w.time),calf.home)
         for t in range(w.time,w.time+2*DAY,10):
             self.assertFalse(water(*calf.position(t)))
-            self.assertLessEqual(math.dist(calf.position(t),calf.position(t+10)),10.5)
+            self.assertLessEqual(math.dist(calf.position(t),calf.position(t+1)),10.5)
             self.assertLess(min(math.dist(calf.position(t),a.position(t)) for a in adults[:2]),160)
 
     def test_entenkurven_ohne_knick_und_schwimmen_am_felsen_vorbei(self):
@@ -95,7 +95,7 @@ class WanderwegeTests(unittest.TestCase):
             starts=[t for t in range(3*DAY,7*DAY,DAY) if duck.flying(t+(220 if duck.home[0]<0 else 600))]
             self.assertEqual(len(starts),1)
             t=starts[0]+(220 if duck.home[0]<0 else 600)
-            points=[duck.position(i) for i in range(t-1,t+322)]
+            points=[duck.position(t+i/10) for i in range(-1,322)]
             speeds=[(b[0]-a[0],b[1]-a[1]) for a,b in zip(points,points[1:])]
             # Auch an der Start- und Landestelle dreht die Ente sanft ab.
             self.assertLess(max(math.dist(a,b) for a,b in zip(speeds,speeds[1:])),.85)
@@ -105,13 +105,13 @@ class WanderwegeTests(unittest.TestCase):
         duck=next(a for a in w.animals if a.species=="Ente")
         t=4*DAY+220
         self.assertTrue(duck.flying(t))
-        self.assertFalse(duck.flying(t+320))
-        self.assertEqual(duck.position(t+160),LAKES[1][:2])
-        self.assertTrue(all(math.dist(duck.position(i),duck.position(i+1))<14 for i in range(t-1,t+321)))
-        self.assertTrue(all(terrain(*duck.position(i))=="See" for i in (t-1,t+320)))
+        self.assertFalse(duck.flying(t+32))
+        self.assertEqual(duck.position(t+16),LAKES[1][:2])
+        self.assertTrue(all(math.dist(duck.position(t+i/10),duck.position(t+(i+1)/10))<14 for i in range(-1,321)))
+        self.assertTrue(all(terrain(*duck.position(i))=="See" for i in (t-1,t+32)))
         duck.parenting_until=t+DAY
         self.assertFalse(duck.flying(t))
-        self.assertEqual(terrain(*duck.position(t+160)),"See")
+        self.assertEqual(terrain(*duck.position(t+16)),"See")
 
     def test_startende_ente_entkommt_der_jagd(self):
         w=self.w

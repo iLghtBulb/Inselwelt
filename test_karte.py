@@ -6,6 +6,8 @@ from test_boote import moor, pilot
 from unittest.mock import patch
 
 from natur import LANDING, global_pos
+from regeln import LAND_SPEED
+from schiffbruch import SAIL_SPEED
 from simulation import World
 from waldinsel import DOCK, VILLAGE, VOLCANO
 
@@ -34,9 +36,10 @@ class WegeTests(unittest.TestCase):
         self.assertTrue(w.command(p,"Ziel",ziel))
         vorher=LANDING
         for _ in range(650):
+            tempo=SAIL_SPEED if p.aboard else LAND_SPEED
             w.advance(1)
             ort=global_pos(p.pos,p.forest)
-            self.assertLessEqual(math.dist(ort,vorher),3.00001)
+            self.assertLessEqual(math.dist(ort,vorher),tempo+1e-5)
             vorher=ort
             if not p.task:
                 break
@@ -131,6 +134,7 @@ class GrafikTests(unittest.TestCase):
         w.advance(2)
         g.draw()
         self.assertFalse(r.mind.deaths)
+        self.klick(g,"Charakter")
         self.klick(g,"Wissen")
         self.klick(g,"Todesfälle")
         self.assertEqual(g.dialog,"Todesfälle")
@@ -164,7 +168,8 @@ class GrafikTests(unittest.TestCase):
         g=self.spiel.Game((1050,680),338)
         g.action("Höhlenblick")
         g.chosen=g.world.people[1]
-        g.chosen.bag.update(Kohle=2,Eisen=4,Gold=1,Fackel=5)
+        # Vier Rohstoffarten belegen zusammen die neun Plätze mit Rucksack.
+        g.chosen.bag.update(Rucksack=1,Kohle=2,Eisen=3,Gold=1,Fackel=3)
         for i,label in enumerate(("Kohle","Eisen","Gold","Fackeln")):
             g.mouse=(321+i*63,102)
             with patch.object(self.spiel,"write",wraps=self.spiel.write) as render:
@@ -172,7 +177,22 @@ class GrafikTests(unittest.TestCase):
                 texts=[call.args[1] for call in render.call_args_list]
                 self.assertIn("Rucksack von Finn",texts)
                 self.assertIn(label,texts)
-                self.assertIn(str([2,4,1,5][i]),texts)
+                self.assertIn(str([2,3,1,3][i]),texts)
+
+    def test_licht_am_schacht_ohne_fackel_im_gepaeck(self):
+        g=self.spiel.Game((1050,680),338)
+        for depth in (0,1):
+            g.world.mine.sink(depth,self.spiel.hoehle.ENTRY)
+        g.show_floor(2)
+        g.mouse=(510,102)
+        with patch.object(self.spiel,"write",wraps=self.spiel.write) as render:
+            g.draw()
+            self.assertIn("Auf Ebene 3 aufgestellt · 1 Fackel",[c.args[1] for c in render.call_args_list])
+        self.assertEqual(g.chosen.bag["Fackel"],0)
+        g.mouse=g.map.ladders[0][0].center
+        with patch.object(self.spiel,"badge",wraps=self.spiel.badge) as hint:
+            g.draw()
+            self.assertTrue(any("Fackel am Schacht" in c.args[1] for c in hint.call_args_list))
 
     def test_profil_und_inselrat_beim_nachlesen(self):
         g=self.spiel.Game((1050,680),338)

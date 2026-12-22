@@ -7,7 +7,7 @@ import random
 
 import wege
 from insel import LAKES, decorations, water
-from regeln import DAY, DAWN
+from regeln import DAY, DAWN, BEWEGUNG
 
 
 # Trockene Korridore rund um die Seen und über die beiden Furten.
@@ -45,8 +45,11 @@ def _bypass(start,end,trunks):
     if not any(t.crosses(start,end) for t in trunks):
         return ()
     length=math.dist(start,end)
-    # 15 m Umweg plus doppelte diagonale Ausdehnung eines großen Stamms.
-    near=[t for t in trunks if math.dist(start,t[:2])+math.dist(t[:2],end)<length+50]
+    # Bei breiten Weiden kann der Weg um den Zaun deutlich länger werden.
+    extra=sum(2*max(t.right-t.left,t.bottom-t.top)+4 for t in trunks
+              if t.owner=="Gehege" and t.crosses(start,end))
+    near=[t for t in trunks if t.owner=="Gehege" or
+          math.dist(start,t[:2])+math.dist(t[:2],end)<length+50+extra]
     queue=[(length,0,start,())]
     best={start:0}
     while queue:
@@ -59,7 +62,7 @@ def _bypass(start,end,trunks):
             for pt in box.corners():
                 new=cost+math.dist(here,pt)
                 estimate=new+math.dist(pt,end)
-                if new>=best.get(pt,math.inf) or estimate>length+15:
+                if new>=best.get(pt,math.inf) or estimate>length+15+extra:
                     continue
                 if any(t.crosses(here,pt) for t in near):
                     continue
@@ -127,6 +130,7 @@ class Trail:
                         self.points.append(pt)
                 self.times.extend((arrive,end))
                 self.points.extend((dest,dest))
+        self.times=[v/BEWEGUNG for v in self.times]
 
     def position(self,time):
         t=max(0,time-DAWN)%self.times[-1]
@@ -146,7 +150,11 @@ def new_trunk(world,node):
     """Beim Auswachsen betroffene Wanderwege nur in dieser Spielwelt neu planen."""
     x,y=node.pos
     dx,dy=(v*node.factor for v in wege.TREE)
-    trunk=wege.Box(x-dx,y-2*dy,x+dx,y,None)
+    new_obstacle(world,wege.Box(x-dx,y-2*dy,x+dx,y,None))
+
+
+def new_obstacle(world,trunk):
+    """Weidetiere umgehen neue Hindernisse auf ihrem regelmäßigen Rundweg."""
     if trunk in world.new_trunks:
         return
     world.new_trunks+=(trunk,)
@@ -167,11 +175,11 @@ def join_herd(species,occupied,parent,time,birth=True,extra=()):
     radius=24 if birth else 0
     free=[herd_trail(species,i,extra) for i in range(len(PLACES)) if i not in occupied]
     free.sort(key=lambda trail:math.dist(parent,trail.position(time)))
-    for dt in range(40,601,40):
+    for dt in range(40//BEWEGUNG,601,40//BEWEGUNG):
         for trail in free:
             target=trail.position(time+dt)
             distance=math.dist(parent,target)
-            if (distance<=dt*.92+radius and dry(parent,target)
+            if (distance<=dt*.92*BEWEGUNG+radius and dry(parent,target)
                     and not any(t.crosses(parent,target) for t in _TRUNKS+extra)):
                 home=between(parent,target,min(.65,radius/max(1,distance)))
                 return trail,home,time+dt
@@ -183,12 +191,13 @@ def swimming(home,offset,time):
     west=home[0]<0
     # Der Felsen liegt im westlichen Teil des Westsees.
     rx,ry=(35,65) if west else (63,100)
+    time*=BEWEGUNG
     phase=time/345+(0 if west else math.pi)
     return (home[0]+(40 if west else 0)+rx*math.sin(phase)+8*math.sin(time/48+offset),
             home[1]+ry*math.cos(phase)+6*math.cos(time/54+offset))
 
 
-FLIGHT_SECONDS=320
+FLIGHT_SECONDS=320/BEWEGUNG
 
 
 def flight_elapsed(home,time):
@@ -203,13 +212,14 @@ def flight(home,offset,time):
     if t==FLIGHT_SECONDS/2:
         return other
     # Zwei Halbellipsen mit derselben Tangente über dem anderen See.
-    # Über 20 Sekunden sanft abheben bzw. zum Schwimmen abbremsen.
+    # Sanft abheben und abbremsen, auch bei verkürzter Flugzeit.
     out=t<FLIGHT_SECONDS/2
     elapsed=t if out else FLIGHT_SECONDS-t
-    angle=math.pi*(elapsed**2/40 if elapsed<20 else elapsed-10)/(FLIGHT_SECONDS/2-10)
+    ramp=20/BEWEGUNG
+    angle=math.pi*(elapsed**2/(2*ramp) if elapsed<ramp else elapsed-ramp/2)/(FLIGHT_SECONDS/2-ramp/2)
     anchor=swimming(home,offset,time-elapsed if out else time+elapsed)
-    if elapsed<20:
-        f=elapsed/20
+    if elapsed<ramp:
+        f=elapsed/ramp
         anchor=between(swimming(home,offset,time),anchor,f*f*(3-2*f))
     x,y=between(anchor,other,.5-.5*math.cos(angle))
     arc=math.sin(angle)*(1 if west==out else -1)

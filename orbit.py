@@ -1,7 +1,7 @@
-"""Von der Inselgruppe über den offenen Ozean bis zur ganzen Wasserwelt."""
-from functools import lru_cache
+"""Von der Inselgruppe über Fjordland und den offenen Ozean bis zur ganzen Welt."""
 import math
-from pathlib import Path
+import fernkarte
+import festland
 
 import pygame as pg
 
@@ -11,19 +11,24 @@ import riff
 import sandgrafik
 import waldinsel
 import globusgrafik
-from weltblick import Globe, ephemeris, equatorial, local, project, sky_time
+from weltblick import Globe, ephemeris, equatorial, local, project, sky_time, wrap
 
 
-MIN_ZOOM=1/180
-ASSETS=Path(__file__).with_name("assets")
+WORLD_RADIUS=festland.RADIUS
+MIN_ZOOM=.353*2390/WORLD_RADIUS
+FLAT_ZOOM=.0018
+HOME_X=540
 
 
 def zoom_step(zoom,factor):
-    """Im Ozean größere Schritte, auf der Spielkarte die gewohnte Genauigkeit."""
-    value=(math.sqrt(zoom) if zoom<1 else zoom)*factor
-    if abs(1-value)<1e-6:
+    """Über dem Ozean weitere Schritte, an den Inseln fein dosieren."""
+    split=math.sqrt(.10)
+    dial=(zoom if zoom>=1 else math.sqrt(zoom) if zoom>=.10 else split*(zoom/.10)**.22)
+    v=dial*factor
+    if abs(v-1)<1e-6:
         return 1.
-    return max(MIN_ZOOM,value**2) if value<1 else min(48.,value)
+    value=v if v>=1 else v*v if v>=split else .10*(v/split)**(1/.22)
+    return max(MIN_ZOOM,min(48.,value))
 
 
 def blend(a,b,x):
@@ -31,44 +36,63 @@ def blend(a,b,x):
     return t*t*(3-2*t)
 
 
-@lru_cache(maxsize=3)
-def texture(file):
-    image=pg.image.load(ASSETS/file)
-    return image.convert_alpha() if file.endswith(".png") else image.convert()
+def radius(cam,zoom=None):
+    z=cam.display_zoom if zoom is None else zoom
+    globe=min(cam.bounds.size)*.353/MIN_ZOOM
+    flat=cam.base_scale*WORLD_RADIUS
+    return z*(globe+(flat-globe)*blend(.0005,FLAT_ZOOM,z))
 
 
-def closeup(screen,art,width,alpha=255):
-    """Bei hohem Zoom nur den sichtbaren Ausschnitt vergrößern."""
-    box=screen.get_rect()
-    full=pg.Rect(0,0,width,max(1,round(width*art.height/art.width)))
-    full.center=box.center
-    part=box.clip(full)
-    source=pg.Rect(0,0,max(1,round(art.width*part.w/full.w)),max(1,round(art.height*part.h/full.h)))
-    source.center=art.get_rect().center
-    tile=pg.transform.smoothscale(art.subsurface(source),part.size)
-    if alpha<255:
-        tile.set_alpha(alpha)
-    screen.blit(tile,part)
+def zoom_center(cam,old,new,mouse):
+    """Beim Zoomen bleibt der gewählte Punkt der Oberfläche unter der Maus."""
+    if old==new:
+        return
+    dx,dy=mouse[0]-cam.bounds.centerx,cam.bounds.centery-mouse[1]
+    view=cam.globe
+    r0,r1=radius(cam,old),radius(cam,new)
+    if math.hypot(dx,dy)>=min(r0,r1):
+        return  # Der Zeiger liegt im Himmel.
+    # Geografische Position unter dem Zeiger vor dem Zoom.
+    x,y=dx/r0,dy/r0
+    if old>=FLAT_ZOOM:
+        lon,lat=view.lon+x,view.lat+y
+    else:
+        z=math.sqrt(max(0.,1-x*x-y*y))
+        c,s=math.cos(view.lat),math.sin(view.lat)
+        lon=view.lon+math.atan2(x,z*c-y*s)
+        lat=math.asin(max(-1.,min(1.,y*c+z*s)))
+    # In der Nahansicht ist die Karte eben. Für die Kugel die Projektion
+    # rückwärts lösen, damit auch ein Zoom nahe dem Horizont das Ziel trifft.
+    x,y=dx/r1,dy/r1
+    if new>=FLAT_ZOOM:
+        view.lon,view.lat=wrap(lon-x),wrap(lat-y)
+        return
+    if abs(lat)>math.pi/2:
+        lat=math.copysign(math.pi-abs(lat),lat)
+        lon+=math.pi
+    z=math.sqrt(max(0.,1-x*x-y*y))
+    ratio=math.sin(lat)/math.hypot(z,y)
+    if abs(ratio)>1+1e-10:
+        return
+    angle=math.asin(max(-1.,min(1.,ratio)))
+    offset=math.atan2(y,z)
+    choices=(angle-offset,wrap(math.pi-angle-offset))
+    tilts=[a for a in choices if abs(a)<=math.pi/2]
+    if tilts:
+        view.lat=min(tilts,key=lambda a:abs(a-view.lat))
+        view.lon=wrap(lon-math.atan2(x,z*math.cos(view.lat)-y*math.sin(view.lat)))
 
 
-def radius(cam):
-    return min(cam.bounds.size)*.353*cam.display_zoom/MIN_ZOOM
-
-
-def rotation(cam):
-    # Beim Anflug auf die Spielkarte den letzten Teil des Weges zur Heimat lenken.
-    weight=blend(.088,.025,cam.display_zoom)
-    return cam.globe.lon*weight,cam.globe.lat*weight
-
-
-def island_point(cam):
-    lon,lat=rotation(cam)
+def island_point(cam,*,offscreen=False):
+    lon,lat=cam.globe.lon,cam.globe.lat
     x,y,z=local((1.,0.,0.),lon,lat)
-    if z<=0:
+    if cam.display_zoom>=FLAT_ZOOM:
+        x,y=-lon,-lat
+    elif z<=0:
         return None
     r=radius(cam)
     pos=cam.bounds.centerx+round(r*x),cam.bounds.centery-round(r*y)
-    return pos if cam.bounds.collidepoint(pos) else None
+    return pos if offscreen or cam.bounds.collidepoint(pos) else None
 
 
 def background(cam,days,fast):
@@ -78,15 +102,10 @@ def background(cam,days,fast):
     view=cam.globe
     view.visible=[]
     r=radius(cam)
-    lon,lat=rotation(cam)
-    horizon=blend(.106,.030,zoom)
-    if horizon<1:
-        image.fill("#146681")
-        # Auch vor dem ersten sichtbaren Horizont werden Wolken und Strömungen kleiner.
-        water=texture("ozean.jpg")
-        width=max(area[0],area[1]*water.width/water.height)
-        closeup(image,water,round(width*max(1,(zoom/.032)**.48)),round(255*blend(.95,.20,zoom)))
-    if horizon>0:
+    lon,lat=view.lon,view.lat
+    if zoom>=FLAT_ZOOM:
+        fernkarte.draw(image,cam.focus,cam.scale,image.get_rect(),fast=fast)
+    else:
         objects,meridian=ephemeris(days)
         angle=lon+meridian
         if r<math.hypot(*area)*.51:
@@ -101,8 +120,6 @@ def background(cam,days,fast):
                 view.visible.append((obj,pos))
         sun=local(equatorial(objects[0]),angle,lat)
         globe=globusgrafik.globe(area,r,lon,lat,sun,fast)
-        if horizon<1:
-            globe.set_alpha(round(255*horizon))
         image.blit(globe,globe.get_rect(center=image.get_rect().center))
     return image
 
@@ -127,38 +144,46 @@ def lands(world,sprite,season):
     yield sandgrafik.CENTER,sandgrafik.W*2,sandgrafik.strand()
 
 
-def draw_space(screen,cam,world,sprite,season):
+def draw_space(screen,cam,world,sprite,season,t):
     zoom=cam.display_zoom
     box=cam.bounds
-    scale=min(box.width/3630,box.height/2390)*zoom
+    scale=cam.base_scale*zoom
     data=(season,world.revision)
     if getattr(cam,"_coast_key",None)!=data:
         cam._coasts=list(lands(world,sprite,season))
         cam._coast_key=data
     view=cam.globe
     fast=bool(cam._transition or view.flight or view.quality_delay)
-    days=round(sky_time(world.time)*1440)/1440 if zoom<.106 else 0
-    scene=(box.size,zoom,rotation(cam),days,fast)
+    days=round(sky_time(world.time)*1440)/1440 if zoom<FLAT_ZOOM else 0
+    scene=(box.size,zoom,view.lon,view.lat,days,fast)
     if getattr(cam,"_orbit_key",None)!=scene:
         cam._orbit_image=background(cam,days,fast)
         cam._orbit_key=scene
     screen.blit(cam._orbit_image,box)
-    center=island_point(cam)
+    if zoom>.15 and cam.focus.x-box.w/(2*scale)>fernkarte.land.KAP:
+        cam.waves(screen,t,scale)
+    center=island_point(cam,offscreen=True)
     if center is None:
         return
-    lon,lat=rotation(cam)
+    if scale*2500<3:
+        pg.draw.circle(screen,"#8ed670",center,2)
+        return
+    lon,lat=(0.,0.) if zoom>=FLAT_ZOOM else (view.lon,view.lat)
     squeeze=math.cos(lon)*math.cos(lat)
     for (x,y),length,patch in cam._coasts:
         width=round(length*scale*math.cos(lon))
         if width<1:
             continue
-        point=(center[0]+round((x-540)*scale*math.cos(lon)),
-               center[1]+round((y*math.cos(lat)+(x-540)*math.sin(lon)*math.sin(lat))*scale))
+        point=(center[0]+round((x-HOME_X)*scale*math.cos(lon)),
+               center[1]+round((y*math.cos(lat)+(x-HOME_X)*math.sin(lon)*math.sin(lat))*scale))
         height=round(length*scale*math.cos(lat)*patch.height/patch.width)
         if height<1 or squeeze<.01:
             continue
-        tile=pg.transform.smoothscale(patch,(width,height))
-        screen.blit(tile,tile.get_rect(center=point))
+        target=pg.Rect(0,0,width,height)
+        target.center=point
+        if target.colliderect(box):
+            tile=pg.transform.smoothscale(patch,target.size)
+            screen.blit(tile,target)
 
 
 def location(screen,cam,highlight):
@@ -168,7 +193,7 @@ def location(screen,cam,highlight):
     center=island_point(cam)
     if center is None:
         return
-    span=cam.scale*cam.display_zoom/cam.zoom
+    span=cam.base_scale*cam.display_zoom
     rx,ry=max(13,round(1810*span)),max(13,round(1170*span))
     rect=pg.Rect(0,0,2*rx,2*ry)
     rect.center=center

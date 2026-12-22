@@ -9,7 +9,7 @@ from unittest.mock import patch
 import hoehle
 from insel import (
     CAVE, DRINKING, FISHING, FORDS, HILL, LAKES, MEADOWS,
-    RADIUS, SOURCE, coast, drinkable, offshore, shark_radius, terrain, water,
+    RADIUS, SOURCE, brook, coast, drinkable, offshore, river_width, shark_radius, terrain, water,
 )
 from regeln import DAY, NIGHT, Needs, Stock, calendar, phase
 from simulation import World
@@ -209,6 +209,11 @@ class InselTests(WeltTests):
         self.assertTrue(all(p.needs.hearts==2 for p in w.people))
         w.advance(DAY*59+anfang)
         self.assertTrue(w.stores and w.fire_pos and w.homes and w.fences)
+        # Erst das vierte bezugsfertige Haus bietet dem ersten Kind Platz.
+        for _ in range(90):
+            if len(w.people)>3:
+                break
+            w.advance(DAY)
         self.assertGreater(len(w.people),3)
         self.assertTrue(any(p.bag["Angel"] for p in w.people))
         self.assertTrue(all(p.mind.recipes for p in w.people[:3]))
@@ -263,13 +268,38 @@ class InselTests(WeltTests):
         self.assertEqual((p.pos, p.needs.eaten, self.welt.chest.food), (self.welt.chest_pos, 1, 11))
 
     def test_laufen_und_schwimmen(self):
-        for start, meter in (((0, 0), 20), (LAKES[0][:2], 5), ((RADIUS + 1, 0), 5)):
+        for start, sekunden, meter in (((0, 0), 1, 20), (LAKES[0][:2], 1, 5), ((RADIUS + 1, 0), 1, 5)):
             with self.subTest(start=start):
                 x, y = start
                 self.figur.pos = start
                 self.welt.command(self.figur, "Ziel", (x + 25, y))
-                self.welt.advance(10)
+                self.welt.advance(sekunden)
                 self.assertEqual(self.figur.pos, (x + meter, y))
+
+    def test_hundert_meter_in_fuenf_sekunden(self):
+        for dt in (1, 0.25):
+            with self.subTest(dt=dt):
+                w = World(338)
+                w.nodes.clear()
+                p = w.people[0]
+                p.pos = (0, 0)
+                w.command(p, "Ziel", (-160, 0))
+                start = w.time
+                for _ in range(round(5 / dt)):
+                    w.advance(dt)
+                self.assertEqual(p.pos, (-100, 0))
+                self.assertEqual(w.time - start, 5)
+
+    def test_tempo_am_bach(self):
+        w, p = self.welt, self.figur
+        w.nodes.clear()
+        ufer = brook(0) - river_width(0)
+        p.pos = (ufer - 2, 0)
+        p.go("Unterwegs", (ufer + 80, 0), "Ziel")
+        w.move(p, 1)
+        self.assertAlmostEqual(p.pos[0], ufer + 4.5, delta=0.005)
+        w.move(p, 1)
+        self.assertAlmostEqual(p.pos[0], ufer + 9.5, delta=0.005)
 
     def test_haigrenze_folgt_der_kueste(self):
         for i in range(36):
@@ -284,9 +314,9 @@ class InselTests(WeltTests):
         p.pos = (RADIUS + 29, 0)
         with patch.object(self.welt.random, "random", side_effect=[0.8, 0.7999]) as wurf:
             self.welt.command(p, "Ziel", (RADIUS + 35, 0))
-            self.welt.move(p, 1)
+            self.welt.move(p, .1)
             wurf.assert_not_called()
-            self.welt.move(p, 1)
+            self.welt.move(p, .1)
             wurf.assert_called_once()
             self.assertTrue(p.needs.alive)
             # Im flachen Meer umkehren, ohne an Land zu gehen.
@@ -306,7 +336,7 @@ class InselTests(WeltTests):
         pilot(w,p)
         w.command(p, "Ziel", (RADIUS + 60, 0))
         with patch.object(w.random, "random") as wurf:
-            w.move(p, 5)
+            w.move(p, .5)
             wurf.assert_not_called()
         self.assertFalse(p.swimming)
         self.assertEqual(p.pos, (RADIUS + 44, 0))
@@ -402,7 +432,7 @@ class HandwerksTests(WeltTests):
                 self.assertEqual(p.mind.recipes[name], zutaten)
                 self.assertTrue(all(p.bag[stoff] == 0 for stoff in zutaten))
                 if name not in ("Kiste", "Feuer", "Zaun"):
-                    self.assertEqual(p.bag[name], 1)
+                    self.assertEqual(p.bag[name], 1000 if name=="Faden" else 1)
         self.assertEqual(w.fire_pos, p.pos)
         self.assertTrue(w.fire)
         self.assertEqual(w.chest_pos, p.pos)
@@ -426,7 +456,7 @@ class HandwerksTests(WeltTests):
             self.assertTrue(w.command(p, schritt))
             w.move(p, 0)
             w.advance(sekunden)
-        self.assertEqual(p.bag, Counter(Bogen=1, Schere=1))
+        self.assertEqual(p.bag, Counter(Bogen=1, Schere=1, Faden=999))
         self.assertEqual(p.wear["Schere"], 1)
         self.assertEqual(p.weapon, "Bogen")
 
@@ -539,6 +569,10 @@ class BewohnerTests(WeltTests):
         a, b = w.people[:2]
         haus = House(a.pos, a.name, w.time)
         w.houses.append(haus)
+        # Jedes Familienmitglied hat ein eigenes Haus. Treffen bleiben Besuche.
+        w.houses.extend(House((50*i,120),name,w.time)
+                        for i,name in enumerate((b.name,w.people[2].name,a.name)))
+        w.meetings={a:haus, b:haus}
         for p in (a, b):
             p.pos = haus.pos
             p.urge = 1

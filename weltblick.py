@@ -129,7 +129,14 @@ class Globe:
     def press(self, point):
         self.grab = (point, self.lon, self.lat, False)
 
-    def motion(self, point, center, radius):
+    def shift(self,dx,dy,radius,flat):
+        if flat:
+            self.lon=wrap(self.lon+dx/radius)
+            self.lat=wrap(self.lat-dy/radius)
+        else:
+            self.lon,self.lat=grab_angles((0,0),(-dx,-dy),(0,0),radius,self.lon,self.lat)
+
+    def motion(self, point, center, radius, flat=False):
         if not self.grab:
             return
         start, lon, lat, moved = self.grab
@@ -139,7 +146,11 @@ class Globe:
         self.grab = start, lon, lat, True
         self.flight = self.target = None
         self.quality_delay = .14
-        self.lon, self.lat = grab_angles(start, point, center, radius, lon, lat)
+        if flat:
+            self.lon,self.lat=lon,lat
+            self.shift(-dx,-dy,radius,True)
+        else:
+            self.lon, self.lat = grab_angles(start, point, center, radius, lon, lat)
 
     def release(self, point):
         grab, self.grab = self.grab, None
